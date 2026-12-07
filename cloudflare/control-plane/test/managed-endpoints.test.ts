@@ -2229,7 +2229,7 @@ describe("managed endpoint provider capacity", () => {
 const ENDPOINT_PATH = "/v1/installations/self/endpoint";
 const SECOND_ACCOUNT_ID = "2b".repeat(16);
 const SECOND_ZONE_ID = "3c".repeat(16);
-const SECOND_SUFFIX = "youragents.local";
+const SECOND_SUFFIX = "youragents-si.local";
 const SECOND_TOKEN_SECRET = "CLOUDFLARE_API_TOKEN_YOURAGENTS_SI";
 const SECOND_TOKEN = "test-only-youragents-si-api-token-with-no-real-access";
 
@@ -2390,7 +2390,7 @@ async function orphanIn(
   return { hostname, installationId, tunnelName };
 }
 
-const ON_SECOND_ACCOUNT = /^c-[0-9a-f]{32}\.youragents\.si$/;
+const ON_SECOND_ACCOUNT = /^c-[0-9a-f]{32}\.youragents-si\.local$/;
 
 describe("managed endpoints in several Cloudflare accounts", () => {
   afterEach(() => {

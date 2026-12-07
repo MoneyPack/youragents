@@ -584,7 +584,7 @@ describe("Store", () => {
 
     expect(greeting("Ivy")).toBe("Hi, I'm Ivy. What would you like me to do?");
     person = "MoneyPack";
-    expect(greeting("Scout")).toBe("Hi Milind, I'm Scout. What would you like me to do?");
+    expect(greeting("Scout")).toBe("Hi MoneyPack, I'm Scout. What would you like me to do?");
   });
 
   it("clears provider-owned voice ids as one durable mutation", () => {

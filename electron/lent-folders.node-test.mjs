@@ -227,7 +227,7 @@ test("a bot's change that can't land here shows on the folder; the copy is still
 test("a lent GitHub repository's copy starts as My Cloud's clone: Files waits for it, then sends only what differs", async (t) => {
   const s = setup(t);
   const { execFileSync } = await import("node:child_process");
-  const git = (...args) => execFileSync("git", ["-C", s.notes, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { encoding: "utf8" }).trim();
+  const git = (...args) => execFileSync("git", ["-C", s.notes, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
   git("init", "--quiet", "--initial-branch", "main");
   git("remote", "add", "origin", "git@github.com:ash/notes.git");
   git("add", "plan.md");

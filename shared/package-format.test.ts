@@ -228,7 +228,7 @@ describe("canonical form", () => {
     expect(canonicalJson({ a: [3, { c: "x" }], b: 1 })).toBe(canonicalJson({ b: 1, a: [3, { c: "x" }] }));
     expect(canonicalJson({ "é": 1, Z: 2, a: 3 })).toBe('{"Z":2,"a":3,"é":1}');
     expect(sha256(canonicalJson({ format: "youragents.package", version: 2, package: { id: "x", tags: ["b", "a"] } })))
-      .toBe("8d50ccbf67f4efca8c5de1159b4cf6ab4368f7b1335316a8f8896a75aab8b71e");
+      .toBe("18ed8bcee812b9c76aff3b8d4b23ac4d26bf911a689f74c47b3b9fc0f2d698ab");
   });
 
   it("hashes a reordered copy of a fixture to the same release bytes", () => {

@@ -46,7 +46,7 @@ const state = (patch: Partial<UpdaterState>): UpdaterState => ({ status: "idle",
 
 describe("profileInitials", () => {
   it("takes the first letter of the first two words", () => {
-    expect(profileInitials({ name: "MoneyPack" })).toBe("MS");
+    expect(profileInitials({ name: "MoneyPack" })).toBe("M");
     expect(profileInitials({ name: "Ada Byron Lovelace" })).toBe("AB");
   });
 

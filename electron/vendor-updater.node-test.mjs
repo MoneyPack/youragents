@@ -253,8 +253,11 @@ test("Electron relaunch waits for deferred cleanup and the replacement acquires 
     const { writeFileSync } = require("node:fs");
     (async () => {
       let parentAlive = true;
-      try { process.kill(Number(process.env.OMB_UPDATER_TEST_PARENT), 0); }
-      catch (error) { if (error.code === "ESRCH") parentAlive = false; else throw error; }
+      for (let i = 0; i < 80; i++) {
+        try { process.kill(Number(process.env.OMB_UPDATER_TEST_PARENT), 0); }
+        catch (error) { if (error.code === "ESRCH") { parentAlive = false; break; } else throw error; }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
       const { acquireDataDirLease } = await import(${JSON.stringify(leaseModule)});
       const lease = acquireDataDirLease(${JSON.stringify(join(workspace, "data"))});
       lease.release();
