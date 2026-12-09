@@ -10,7 +10,6 @@ import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["OMB Cloud", /OMB Cloud/i, "YourAgents Cloud"],
-  ["YourAgents Cloud", /YourAgents Cloud/i, "YourAgents Cloud"],
   ["YourAgents Pro", /YourAgents Pro\b/, "YourAgents Cloud"],
   // \b before "_" fails, so environment names such as OMB_PUBLIC_IPV4 pass.
   ["OMB", /\bOMB\b/, "YourAgents"],
@@ -188,7 +187,7 @@ describe("one name per thing", () => {
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {
     for (const bad of [
-      "Sign in to OMB Cloud", "Sign in to YourAgents Cloud", "Get YourAgents Pro", "YourAgents Pro plans",
+      "Sign in to OMB Cloud", "Get YourAgents Pro", "YourAgents Pro plans",
       "restart OMB", "Cloud box", "Hosted desktop", "Run it in its cloud VM", "Boat cloud runner",
       "Open your Cloud dashboard", "Connect to my Cloud", "Your Cloud is ready", "Let my Cloud use this Mac",
       "Local (this computer)", "Choose Cloud to wake", "Auto, Cloud or Browser", "including one from T3",

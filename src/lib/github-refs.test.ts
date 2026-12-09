@@ -8,7 +8,7 @@ const render = (text: string) => renderToStaticMarkup(createElement(ChatMarkdown
 
 describe("parseGithubUrl", () => {
   it("reads pull requests, issues and commits", () => {
-    expect(parseGithubUrl("https://github.com/MoneyPack/youragents/pull/2547")).toMatchObject({ kind: "pull", owner: "MoneyPack", repo: "YourAgents", number: 2547 });
+    expect(parseGithubUrl("https://github.com/MoneyPack/youragents/pull/2547")).toMatchObject({ kind: "pull", owner: "MoneyPack", repo: "youragents", number: 2547 });
     expect(parseGithubUrl("https://github.com/MoneyPack/youragents/issues/12#issuecomment-1")).toMatchObject({ kind: "issue", number: 12 });
     expect(parseGithubUrl("https://github.com/MoneyPack/youragents/pull/2547/files")).toMatchObject({ kind: "pull", number: 2547 });
     expect(parseGithubUrl("https://github.com/octo-org/sample-app/commit/68189CF0a1")).toMatchObject({ kind: "commit", sha: "68189cf0a1" });

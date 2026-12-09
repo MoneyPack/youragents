@@ -38,7 +38,7 @@
       {
         "accountId": "bbb5305f06e28a6f2abaac299f3b09dc",
         "zoneId": "4ded3da43e7b2c3a5f27b0fb33e5bd7a",
-        "companionHostSuffix": "youragents.local",
+        "companionHostSuffix": "youragents-si.local",
         "apiTokenSecret": "CLOUDFLARE_API_TOKEN_YOURAGENTS_SI",
         "tunnelLimit": 1000,
         "dnsRecordLimit": 3500,

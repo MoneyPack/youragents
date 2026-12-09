@@ -24,7 +24,7 @@ test("reads the repository, its branch and its commit from .git's own files", (t
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, "notes");
   mkdirSync(repo);
-  const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { encoding: "utf8" }).trim();
+  const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
   git("init", "--quiet", "--initial-branch", "main");
   assert.equal(lentGit(repo), null, "no origin");
   git("remote", "add", "origin", "https://github.com/ash/notes.git");

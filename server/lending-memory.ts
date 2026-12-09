@@ -18,7 +18,8 @@ export const ANCESTOR_FILES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGE
 export const FOLDER_ENTRY_CAP = 200;
 const ROOT_ENTRY_CAP = 5_000;
 
-/** Cached by identity, size and ctime, which no process can set back. */
+/** Cached by identity, size and ctime, which no process can set back. Only trusted across calls once ctime is >5ms old so coarse FS ticks cannot collide. */
+const FRESH_TICK_NS = 5_000_000n;
 const contentCache = new Map<string, { key: string; hash: string }>();
 function describe(file: string): string | undefined {
   let stat;
@@ -29,32 +30,44 @@ function describe(file: string): string | undefined {
   }
   if (!stat.isFile()) return `other:${stat.mode}`;
   const key = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
-  const cached = contentCache.get(file);
+  const settled = BigInt(Date.now()) * 1_000_000n - stat.ctimeNs > FRESH_TICK_NS;
+  const cached = settled ? contentCache.get(file) : undefined;
   if (cached?.key === key) return cached.hash;
   let hash: string;
   try { hash = `file:${createHash("sha256").update(readFileSync(file)).digest("hex")}`; } catch { hash = "file:unreadable"; }
-  if (contentCache.size > 50_000) contentCache.clear();
-  contentCache.set(file, { key, hash });
+  if (settled) {
+    if (contentCache.size > 50_000) contentCache.clear();
+    contentCache.set(file, { key, hash });
+  }
   return hash;
 }
 
 /** Adding, removing or renaming an entry moves a folder's mtime and ctime; editing a file in place does not. */
 type Listing = { key: string; names: ReadonlySet<string>; overflow: boolean; link?: true };
 const listingCache = new Map<string, Listing>();
-function listing(dir: string, cap: number, through = false): Listing | undefined {
+function listing(dir: string, cap: number, through = false, passCache?: Map<string, Listing>): Listing | undefined {
+  const cacheKey = `${cap}\u0000${through ? 1 : 0}\u0000${dir}`;
+  const passHit = passCache?.get(cacheKey);
+  if (passHit) return passHit;
   let stat;
   try { stat = lstatSync(dir, { bigint: true, throwIfNoEntry: false }); } catch { return undefined; }
   if (through && stat?.isSymbolicLink()) {
     let real: string;
     try { real = realpathSync(dir); } catch { return undefined; }
-    const target = listing(real, cap);
-    return target && { ...target, link: true };
+    const target = listing(real, cap, false, passCache);
+    if (!target) return undefined;
+    const linked = { ...target, link: true as const };
+    passCache?.set(cacheKey, linked);
+    return linked;
   }
   if (!stat?.isDirectory()) return undefined;
   const key = `${stat.dev}:${stat.ino}:${stat.mtimeNs}:${stat.ctimeNs}`;
-  const cacheKey = `${cap}\u0000${dir}`;
-  const cached = listingCache.get(cacheKey);
-  if (cached?.key === key) return cached;
+  const settled = BigInt(Date.now()) * 1_000_000n - stat.ctimeNs > FRESH_TICK_NS;
+  const cached = settled ? listingCache.get(`${cap}\u0000${dir}`) : undefined;
+  if (cached?.key === key) {
+    passCache?.set(cacheKey, cached);
+    return cached;
+  }
   const names = new Set<string>();
   let overflow = false;
   try {
@@ -71,8 +84,11 @@ function listing(dir: string, cap: number, through = false): Listing | undefined
     return { key: `${key}:unreadable`, names: new Set(), overflow: true };
   }
   const listed = { key, names, overflow };
-  if (listingCache.size > 50_000) listingCache.clear();
-  listingCache.set(cacheKey, listed);
+  if (settled) {
+    if (listingCache.size > 50_000) listingCache.clear();
+    listingCache.set(`${cap}\u0000${dir}`, listed);
+  }
+  passCache?.set(cacheKey, listed);
   return listed;
 }
 
@@ -103,6 +119,7 @@ export interface HarnessSkillLinks {
 }
 
 export function memoryFiles(workspace: string, workingFolders: readonly string[] = [], alsoAbove: readonly string[] = [], skillLinks?: HarnessSkillLinks): Record<string, string> {
+  const passCache = new Map<string, Listing>();
   const files: Record<string, string> = {};
   const add = (name: string, file: string) => {
     const described = describe(file);
@@ -110,15 +127,15 @@ export function memoryFiles(workspace: string, workingFolders: readonly string[]
   };
   add("MEMORY.md", join(workspace, "MEMORY.md"));
   add("memory", join(workspace, "memory"));
-  for (const name of [...listing(join(workspace, "memory"), Infinity)?.names ?? []].sort()) if (name !== "log") add(`memory/${name}`, join(workspace, "memory", name));
+  for (const name of [...listing(join(workspace, "memory"), Infinity, false, passCache)?.names ?? []].sort()) if (name !== "log") add(`memory/${name}`, join(workspace, "memory", name));
   add("memory/log", join(workspace, "memory", "log"));
-  for (const name of [...listing(join(workspace, "memory", "log"), Infinity)?.names ?? []].sort()) add(`memory/log/${name}`, join(workspace, "memory", "log", name));
-  const present = (dir: string, wanted: readonly string[], listed = listing(dir, ROOT_ENTRY_CAP)) =>
+  for (const name of [...listing(join(workspace, "memory", "log"), Infinity, false, passCache)?.names ?? []].sort()) add(`memory/log/${name}`, join(workspace, "memory", "log", name));
+  const present = (dir: string, wanted: readonly string[], listed = listing(dir, ROOT_ENTRY_CAP, false, passCache)) =>
     listed ? wanted.filter((name) => listed.overflow || listed.names.has(name)) : [];
   const harnessLink = (entry: string, path: string) =>
     [skillLinks?.own.get(entry), skillLinks?.imported.get(entry)].some((target) => target !== undefined && describe(path) === `link:${target}`);
   const capped = (dir: string) => {
-    const listed = listing(dir, FOLDER_ENTRY_CAP + (skillLinks ? skillLinks.own.size + skillLinks.imported.size : 0), true);
+    const listed = listing(dir, FOLDER_ENTRY_CAP + (skillLinks ? skillLinks.own.size + skillLinks.imported.size : 0), true, passCache);
     if (!listed || listed.link) add(dir, dir);
     if (!listed) return;
     if (listed.overflow) { files[dir] = `overflow:${fullFolder(dir)}`; return; }
@@ -132,14 +149,14 @@ export function memoryFiles(workspace: string, workingFolders: readonly string[]
   const listedRoots = new Map<string, Listing>();
   const ancestors = new Set<string>();
   for (const folder of new Set([workspace, ...workingFolders].map((dir) => resolve(dir)))) {
-    const top = listing(folder, ROOT_ENTRY_CAP, true);
+    const top = listing(folder, ROOT_ENTRY_CAP, true, passCache);
     if (top) {
       listedRoots.set(folder, top);
       for (const name of present(folder, [...WORKING_FOLDER_TOP.keys()], top)) {
         const path = join(folder, name);
         const wanted = WORKING_FOLDER_TOP.get(name)!;
         if (!wanted.length) { add(path, path); continue; }
-        const inner = listing(path, ROOT_ENTRY_CAP);
+        const inner = listing(path, ROOT_ENTRY_CAP, false, passCache);
         if (!inner) add(path, path);
         if (!inner && !isLink(path)) continue;
         for (const entry of inner ? present(path, wanted, inner) : wanted) {

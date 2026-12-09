@@ -21,7 +21,7 @@ const TOKEN = "test-only-youragents-si-api-token-with-no-real-access";
 const SECOND_ENTRY = {
   accountId: "2B".repeat(16),
   zoneId: "3c".repeat(16),
-  companionHostSuffix: "youragents.local",
+  companionHostSuffix: "youragents-si.local",
   apiTokenSecret: TOKEN_SECRET,
 };
 
@@ -55,7 +55,7 @@ describe("endpoint account configuration", () => {
     expect(configured.endpointAccountIssues).toEqual([]);
     expect(configured.endpointAccounts.slice(1).map(({ apiToken: _token, ...account }) => account)).toEqual([{
       accountId: "bbb5305f06e28a6f2abaac299f3b09dc",
-      companionHostSuffix: "youragents.local",
+      companionHostSuffix: "youragents-si.local",
       dnsRecordLimit: 3500,
       minAppVersion: "0.1.104",
       newEndpoints: true,
@@ -77,7 +77,7 @@ describe("endpoint account configuration", () => {
       { companionHostSuffix, dnsRecordLimit, tunnelLimit }
     ))).toEqual([
       { companionHostSuffix: "youragents.local", dnsRecordLimit: 3500, tunnelLimit: 1000 },
-      { companionHostSuffix: "youragents.local", dnsRecordLimit: 3500, tunnelLimit: 1000 },
+      { companionHostSuffix: "youragents-si.local", dnsRecordLimit: 3500, tunnelLimit: 1000 },
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("endpoint account configuration", () => {
       expect(config.endpointAccounts).toEqual([config.cloudflare, {
         accountId: "2b".repeat(16),
         apiToken: TOKEN,
-        companionHostSuffix: "youragents.local",
+        companionHostSuffix: "youragents-si.local",
         dnsRecordLimit: 200,
         minAppVersion: "0.1.103",
         newEndpoints: true,
@@ -110,7 +110,7 @@ describe("endpoint account configuration", () => {
     // Closed to new endpoints, keeping the ones it holds.
     const closed = readConfig(withAccounts([{ ...SECOND_ENTRY, newEndpoints: false }]));
     expect(closed.endpointAccountIssues).toEqual([]);
-    expect(closed.endpointAccounts[1]).toMatchObject({ companionHostSuffix: "youragents.local", newEndpoints: false });
+    expect(closed.endpointAccounts[1]).toMatchObject({ companionHostSuffix: "youragents-si.local", newEndpoints: false });
   });
 
   it("drops a bad entry with a redacted issue code and never throws", () => {
@@ -131,7 +131,7 @@ describe("endpoint account configuration", () => {
       { value: [{ ...SECOND_ENTRY, apiTokenSecret: "BETTER_AUTH_SECRET" }], accounts: 1, issues: ["entry_1_shape"] },
       { value: [SECOND_ENTRY], secrets: {}, accounts: 1, issues: ["entry_1_token"] },
       { value: [SECOND_ENTRY], secrets: { [TOKEN_SECRET]: "short" }, accounts: 1, issues: ["entry_1_token"] },
-      { value: [{ ...SECOND_ENTRY, companionHostSuffix: "youragents.app" }], accounts: 1, issues: ["entry_1_suffix"] },
+      { value: [{ ...SECOND_ENTRY, companionHostSuffix: "YourAgents.app" }], accounts: 1, issues: ["entry_1_suffix"] },
       { value: [{ ...SECOND_ENTRY, companionHostSuffix: "si" }], accounts: 1, issues: ["entry_1_suffix"] },
       { value: [{ ...SECOND_ENTRY, accountId: "not-an-account" }], accounts: 1, issues: ["entry_1_shape"] },
       { value: [{ ...SECOND_ENTRY, minAppVersion: "0.1" }], accounts: 1, issues: ["entry_1_shape"] },
@@ -164,7 +164,7 @@ const PRIMARY: EndpointAccount = {
 const SECOND: EndpointAccount = {
   accountId: "2b".repeat(16),
   apiToken: "second-token-for-pure-tests-only",
-  companionHostSuffix: "youragents.local",
+  companionHostSuffix: "youragents-si.local",
   dnsRecordLimit: 200,
   minAppVersion: null,
   newEndpoints: true,
@@ -287,17 +287,17 @@ describe("endpoint account rules", () => {
   it("ties a row to its own configured account and that account's suffix only", () => {
     const config = accounts(PRIMARY, SECOND);
     const label = `c-${"0123456789abcdef".repeat(2)}`;
-    expect(endpointAccountFor(config, { hostname: `${label}.youragents.local`, provider_account: SECOND.accountId })).toBe(SECOND);
+    expect(endpointAccountFor(config, { hostname: `${label}.youragents-si.local`, provider_account: SECOND.accountId })).toBe(SECOND);
     expect(endpointAccountFor(config, { hostname: `${label}.youragents.local`, provider_account: PRIMARY.accountId })).toBe(PRIMARY);
     for (const [providerAccount, hostname] of [
       [SECOND.accountId, `${label}.youragents.local`],
-      [PRIMARY.accountId, `${label}.youragents.local`],
-      ["9".repeat(32), `${label}.youragents.local`],
-      [SECOND.accountId, `www.${label}.youragents.local`],
-      [SECOND.accountId, `${label.toUpperCase()}.youragents.local`],
-      [SECOND.accountId, "c-abc.youragents.local"],
-      [SECOND.accountId, `${label}.evilyouragents.local`],
-      [SECOND.accountId, "youragents.local"],
+      [PRIMARY.accountId, `${label}.youragents-si.local`],
+      ["9".repeat(32), `${label}.youragents-si.local`],
+      [SECOND.accountId, `www.${label}.youragents-si.local`],
+      [SECOND.accountId, `${label.toUpperCase()}.youragents-si.local`],
+      [SECOND.accountId, "c-abc.youragents-si.local"],
+      [SECOND.accountId, `${label}.evilyouragents-si.local`],
+      [SECOND.accountId, "youragents-si.local"],
     ]) {
       expect(endpointAccountFor(config, { hostname, provider_account: providerAccount }), hostname).toBeNull();
     }
@@ -307,23 +307,23 @@ describe("endpoint account rules", () => {
     const config = accounts(PRIMARY, SECOND);
     const label = (index: number) => `c-${index.toString(16).padStart(32, "0")}`;
     const cases: Array<[string, string]> = [
-      [SECOND.accountId, `${label(1)}.youragents.local`],
+      [SECOND.accountId, `${label(1)}.youragents-si.local`],
       [PRIMARY.accountId, `${label(2)}.youragents.local`],
-      [SECOND.accountId, `c-${"0123456789abcdef".repeat(2)}.youragents.local`],
+      [SECOND.accountId, `c-${"0123456789abcdef".repeat(2)}.youragents-si.local`],
       [SECOND.accountId, `${label(3)}.youragents.local`],
-      [PRIMARY.accountId, `${label(4)}.youragents.local`],
-      ["9".repeat(32), `${label(5)}.youragents.local`],
-      [SECOND.accountId, `www.${label(6)}.youragents.local`],
-      [SECOND.accountId, `${label(7).toUpperCase()}.youragents.local`],
-      [SECOND.accountId, `c-${"0123456789abcdeg".repeat(2)}.youragents.local`],
-      [SECOND.accountId, "c-abc.youragents.local"],
-      [SECOND.accountId, `${label(8)}0.youragents.local`],
-      [SECOND.accountId, `${label(9)}.evilyouragents.local`],
-      [SECOND.accountId, `${label(10)}.youragents.local.evil.test`],
-      [SECOND.accountId, `${label(11)}.youragents.local.`],
-      [SECOND.accountId, `d-${"0".repeat(31)}c.youragents.local`],
-      [SECOND.accountId, `${label(12)}youragents.local`],
-      [SECOND.accountId, "youragents.local"],
+      [PRIMARY.accountId, `${label(4)}.youragents-si.local`],
+      ["9".repeat(32), `${label(5)}.youragents-si.local`],
+      [SECOND.accountId, `www.${label(6)}.youragents-si.local`],
+      [SECOND.accountId, `${label(7).toUpperCase()}.youragents-si.local`],
+      [SECOND.accountId, `c-${"0123456789abcdeg".repeat(2)}.youragents-si.local`],
+      [SECOND.accountId, "c-abc.youragents-si.local"],
+      [SECOND.accountId, `${label(8)}0.youragents-si.local`],
+      [SECOND.accountId, `${label(9)}.evilyouragents-si.local`],
+      [SECOND.accountId, `${label(10)}.youragents-si.local.evil.test`],
+      [SECOND.accountId, `${label(11)}.youragents-si.local.`],
+      [SECOND.accountId, `d-${"0".repeat(31)}c.youragents-si.local`],
+      [SECOND.accountId, `${label(12)}youragents-si.local`],
+      [SECOND.accountId, "youragents-si.local"],
     ];
     const now = Date.now();
     await env.DB.batch(cases.map(([providerAccount, hostname], index) => env.DB.prepare(
