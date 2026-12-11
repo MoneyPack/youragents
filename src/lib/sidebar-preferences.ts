@@ -7,14 +7,14 @@ export type SidebarToolsLayout = "rows" | "toolbar";
 
 export const SIDEBAR_TOOLS_LAYOUTS: readonly SidebarToolsLayout[] = ["rows", "toolbar"];
 
-export const SIDEBAR_DENSITY_KEY = "youragents.localdebarDensity";
-export const SIDEBAR_TOOLS_LAYOUT_KEY = "youragents.localdebarToolsLayout";
-export const SIDEBAR_WIDTH_KEY = "youragents.localdebarWidth";
-export const SIMPLE_SIDEBAR_WIDTH_KEY = "youragents.localdebarWidth.simple";
-export const SIDEBAR_ATTENTION_PINNED_KEY = "youragents.localdebarAttentionPinned.v1";
-export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "youragents.localdebarCollapsedSections.v1";
-export const SIDEBAR_SECTION_ORDER_KEY = "youragents.localdebarSectionOrder.v1";
-export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "youragents.localdebarSectionOrder.simple.v1";
+export const SIDEBAR_DENSITY_KEY = "youragents.sidebarDensity";
+export const SIDEBAR_TOOLS_LAYOUT_KEY = "youragents.sidebarToolsLayout";
+export const SIDEBAR_WIDTH_KEY = "youragents.sidebarWidth";
+export const SIMPLE_SIDEBAR_WIDTH_KEY = "youragents.sidebarWidth.simple";
+export const SIDEBAR_ATTENTION_PINNED_KEY = "youragents.sidebarAttentionPinned.v1";
+export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "youragents.sidebarCollapsedSections.v1";
+export const SIDEBAR_SECTION_ORDER_KEY = "youragents.sidebarSectionOrder.v1";
+export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "youragents.sidebarSectionOrder.simple.v1";
 export const PINNED_CIRCLES_KEY = "youragents.pinnedCircles";
 export const UNIVERSAL_PINS_KEY = "youragents.universalPins";
 export const PINNED_CIRCLE_ORDER_KEY = "youragents.pinnedCircleOrder.v1";
