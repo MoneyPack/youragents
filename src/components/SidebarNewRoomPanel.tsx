@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
 import { useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/send-key";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { BotPickerList } from "./BotPickerList";
 
 /** Sidebar → New channel: name it, optionally file it under a context, pick its bots. */
@@ -10,6 +12,9 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [section, setSection] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useModalDialog(dialogRef, onClose);
   const bots = state.bots.filter((b) => !b.hidden);
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -34,14 +39,22 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/40"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-[340px] rounded-2xl border border-hairline/50 bg-card p-4 shadow-2xl">
-        <div className="mb-3 text-[15px] font-semibold text-ink">{t("sidebar.newChannel.title")}</div>
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-[340px] rounded-2xl border border-hairline/50 bg-card p-4 shadow-2xl"
+      >
+        <div id={titleId} className="mb-3 text-[15px] font-semibold text-ink">{t("sidebar.newChannel.title")}</div>
         <input
           autoFocus
           maxLength={100}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
+            if (imeComposing(e.nativeEvent)) return;
             if (e.key === "Enter") create();
             if (e.key === "Escape") onClose();
           }}
@@ -54,6 +67,7 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
           maxLength={60}
           onChange={(e) => setSection(e.target.value)}
           onKeyDown={(e) => {
+            if (imeComposing(e.nativeEvent)) return;
             if (e.key === "Enter") create();
             if (e.key === "Escape") onClose();
           }}
@@ -68,6 +82,7 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
           emptyHint={t("sidebar.newChannel.emptyHint")}
         />
         <button
+          type="button"
           onClick={create}
           disabled={!picked.size}
           className="mt-3 w-full rounded-lg bg-accent py-2 text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-40"

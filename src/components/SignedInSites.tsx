@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -18,25 +18,31 @@ export function SignedInSites({ target, scope = {}, sharedBy, disabled = false, 
   const [sites, setSites] = useState<SignedInSite[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
 
-  const run = async (request: () => Promise<SignedInSitesAnswer>) => {
+  const query = new URLSearchParams({ ...target, ...scope }).toString();
+  const run = useCallback(async (request: () => Promise<SignedInSitesAnswer>) => {
+    const id = ++requestIdRef.current;
     setBusy(true);
     setError("");
-    try { setSites((await request()).sites); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.sites.error")); }
-    finally { setBusy(false); }
-  };
-  const load = () => run(() => api(`/api/browser-sites?${new URLSearchParams({ ...target, ...scope }).toString()}`));
+    try {
+      const answer = await request();
+      if (id === requestIdRef.current) setSites(answer.sites);
+    } catch (cause) {
+      if (id === requestIdRef.current) setError(cause instanceof Error && cause.message ? cause.message : t("settings.sites.error"));
+    } finally {
+      if (id === requestIdRef.current) setBusy(false);
+    }
+  }, []);
+  const load = useCallback(() => run(() => api(`/api/browser-sites?${query}`)), [query, run]);
   const signOut = (site?: string) => run(() => api("/api/browser-sites/sign-out", {
     method: "POST",
     body: JSON.stringify({ ...target, ...scope, ...(site ? { site } : {}) }),
   }));
 
-  const key = `${"bot" in target ? `bot:${target.bot}` : `profile:${target.profile}`}${scope.threadId ? `:${scope.threadId}` : ""}`;
   useEffect(() => {
     if (bare) void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bare, key]);
+  }, [bare, load]);
 
   const locked = disabled || busy;
   const buttonClass = "flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50";

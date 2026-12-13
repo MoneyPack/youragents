@@ -1,3 +1,4 @@
+import { imeComposing } from "@/lib/send-key";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, LifeBuoy, Plus } from "lucide-react";
@@ -124,7 +125,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
   };
 
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+    if (imeComposing(event.nativeEvent) || event.defaultPrevented) return;
     if (event.key !== "Escape") return modelMenuKey(event, { query, typed, close: () => close(true) });
     event.preventDefault();
     event.stopPropagation();

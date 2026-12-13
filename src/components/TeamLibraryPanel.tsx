@@ -240,12 +240,13 @@ export function TeamLibraryPanel({
     }
   };
 
-  const loadGithubTeam = async () => {
-    await loadGithubUrl(githubUrl);
-  };
+  const githubRequestRef = useRef(0);
+  const previewManifestRef = useRef(previewManifest);
+  previewManifestRef.current = previewManifest;
 
-  const loadGithubUrl = async (requestedUrl: string) => {
+  const loadGithubUrl = useCallback(async (requestedUrl: string) => {
     if (!requestedUrl.trim()) return;
+    const requestId = ++githubRequestRef.current;
     setGithubLoading(true);
     setError("");
     try {
@@ -253,12 +254,16 @@ export function TeamLibraryPanel({
         method: "POST",
         body: JSON.stringify({ url: requestedUrl.trim() }),
       });
-      previewManifest(teamImportPreview(manifest), "github");
+      if (requestId === githubRequestRef.current) previewManifestRef.current(teamImportPreview(manifest), "github");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (requestId === githubRequestRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setGithubLoading(false);
+      if (requestId === githubRequestRef.current) setGithubLoading(false);
     }
+  }, []);
+
+  const loadGithubTeam = async () => {
+    await loadGithubUrl(githubUrl);
   };
 
   useEffect(() => {
@@ -267,8 +272,7 @@ export function TeamLibraryPanel({
     setTab("import");
     setGithubUrl(initialUrl);
     void loadGithubUrl(initialUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialUrl]);
+  }, [initialUrl, loadGithubUrl]);
 
   const importTeam = async () => {
     if (!pending) return;

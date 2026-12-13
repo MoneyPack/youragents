@@ -2580,6 +2580,12 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     scroll-behavior: auto !important;
   }
 
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
   .animate-spin {
     animation: reduced-loader-pulse 1.6s ease-in-out infinite !important;
   }

@@ -1,3 +1,4 @@
+import { imeComposing } from "@/lib/send-key";
 // The searchable voice list for Fish Audio and ElevenLabs. The list floats in a portal so the settings panel's scroll
 // area never clips it, and the focus stays in the search box while the arrow keys walk the rows.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -164,7 +165,7 @@ export function VoicePicker({
   }, [open, placed, active]);
 
   const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (imeComposing(event.nativeEvent)) return;
     const last = rows.length - 1;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();

@@ -110,16 +110,21 @@ export function CloudWelcome() {
   // This computer's things come over by themselves: the welcome moves on at once, with nothing to choose or press, and
   // ticks Bring your stuff only once they have come over.
   const movedOn = useRef(false);
+  const sentState = sent?.state;
+  const bringFinished = welcomeStepFinished(record, "bring");
+  const latestRef = useRef({ record, dispatch, onboarding: state.config?.onboarding });
+  latestRef.current = { record, dispatch, onboarding: state.config?.onboarding };
   useEffect(() => {
-    if (!sent || welcomeStepFinished(record, "bring")) return;
-    const arrived = sent.state === "sent" ? [welcomeStepHint("bring")] : [];
-    if (arrived.length) remember(arrived);
+    if (!sentState || bringFinished) return;
+    const { record: currentRecord, dispatch: currentDispatch, onboarding } = latestRef.current;
+    const arrived = sentState === "sent" ? [welcomeStepHint("bring")] : [];
+    if (arrived.length) void saveWelcomeHints(onboarding, arrived, currentDispatch);
     if (view === "bring" && !movedOn.current) {
       movedOn.current = true;
-      go(welcomeViewAfter(withEarlyHints(record, arrived), "bring"), false);
+      navigated.current = false;
+      setView(welcomeViewAfter(withEarlyHints(currentRecord, arrived), "bring"));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sent?.state]);
+  }, [bringFinished, sentState, view]);
 
   const remember = (ids: string[]) => { void saveWelcomeHints(state.config?.onboarding, ids, dispatch); };
   /** `focus`: the person moved here, so the step's heading takes focus; not when the welcome moves on by itself. */
