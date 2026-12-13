@@ -16,22 +16,35 @@ export function mergeTaskStamps<T extends { threadId: string; updatedAt?: number
 
 export function bumpThreadUpdatedAt(state: AppState, threadId: string, at: number, forOrder = false, orderAt = at): AppState {
   if (!Number.isFinite(at)) return state;
-  const advance = <T extends { threadId: string; updatedAt?: number; lastThreadOrderAt?: number }>(tasks: T[] | undefined) =>
-    tasks?.some((task) => task.threadId === threadId)
-      ? tasks.map((task) => task.threadId === threadId ? { ...task, updatedAt: Math.max(task.updatedAt ?? 0, at),
-        ...(forOrder ? { lastThreadOrderAt: Math.max(task.lastThreadOrderAt ?? 0, orderAt) } : {}) } : task)
-      : tasks;
-  return {
-    ...state,
-    bots: state.bots.map((bot) => {
-      const tasks = advance(bot.tasks);
-      return tasks === bot.tasks ? bot : { ...bot, tasks };
-    }),
-    groups: state.groups.map((group) => {
-      const tasks = advance(group.tasks);
-      return tasks === group.tasks ? group : { ...group, tasks };
-    }),
+  const advance = <T extends { threadId: string; updatedAt?: number; lastThreadOrderAt?: number }>(tasks: T[] | undefined) => {
+    if (!tasks) return tasks;
+    let changed = false;
+    const next = tasks.map((task) => {
+      if (task.threadId !== threadId) return task;
+      const nextUpdatedAt = Math.max(task.updatedAt ?? 0, at);
+      const nextOrderAt = forOrder ? Math.max(task.lastThreadOrderAt ?? 0, orderAt) : task.lastThreadOrderAt;
+      if (nextUpdatedAt === task.updatedAt && nextOrderAt === task.lastThreadOrderAt) return task;
+      changed = true;
+      return { ...task, updatedAt: nextUpdatedAt, ...(forOrder ? { lastThreadOrderAt: nextOrderAt } : {}) };
+    });
+    return changed ? next : tasks;
   };
+  let botsChanged = false;
+  const bots = state.bots.map((bot) => {
+    const tasks = advance(bot.tasks);
+    if (tasks === bot.tasks) return bot;
+    botsChanged = true;
+    return { ...bot, tasks };
+  });
+  let groupsChanged = false;
+  const groups = state.groups.map((group) => {
+    const tasks = advance(group.tasks);
+    if (tasks === group.tasks) return group;
+    groupsChanged = true;
+    return { ...group, tasks };
+  });
+  if (!botsChanged && !groupsChanged) return state;
+  return { ...state, bots: botsChanged ? bots : state.bots, groups: groupsChanged ? groups : state.groups };
 }
 
 export function rewindThreadUpdatedAt(state: AppState, threadId: string, messages: Pick<Message, "at" | "role" | "kind" | "peerAsk" | "turnId" | "turnTerminal" | "turnCompletedAt">[], createdAt: number, orderFloor = createdAt): AppState {

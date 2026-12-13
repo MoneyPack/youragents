@@ -1255,10 +1255,17 @@ export class Store {
   setActiveLeaf(threadId: string, messageId: string): string | null {
     const t = this.thread(threadId);
     if (!t.messages.some((m) => m.id === messageId)) return null;
+    const childrenByParent = new Map<string, Message[]>();
+    for (const m of t.messages) {
+      if (!m.parentId) continue;
+      const list = childrenByParent.get(m.parentId);
+      if (list) list.push(m);
+      else childrenByParent.set(m.parentId, [m]);
+    }
     let cur = messageId;
     for (;;) {
-      const children = t.messages.filter((m) => m.parentId === cur);
-      if (!children.length) break;
+      const children = childrenByParent.get(cur);
+      if (!children?.length) break;
       cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
     }
     t.activeLeafId = cur;
