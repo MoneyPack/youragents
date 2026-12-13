@@ -11958,8 +11958,7 @@ async function stopCompanyInstances(ids: string[]) {
     }
   }
   // Freeze this cancellation batch across interruptTurn's asynchronous yield.
-  // oxlint-disable-next-line unicorn/no-useless-spread
-  for (const [threadId, speaker] of [...groupSpeakers]) {
+  for (const [threadId, speaker] of Array.from(groupSpeakers)) {
     if (groupSpeakers.get(threadId) !== speaker) continue;
     const bot = store.bot(speaker.botId);
     if (!bot || !selected.has(bot.modelSelection.instanceId)) continue;

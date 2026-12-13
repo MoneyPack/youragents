@@ -47,8 +47,7 @@ export class RoomMemberLock {
 
   private notify(botId: string): void {
     // A snapshot: a woken waiter may unsubscribe, or a new one subscribe, during this loop.
-    // oxlint-disable-next-line unicorn/no-useless-spread
-    for (const listener of [...this.listeners]) {
+    for (const listener of Array.from(this.listeners)) {
       try {
         listener(botId);
       } catch {

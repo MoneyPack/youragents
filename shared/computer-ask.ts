@@ -119,11 +119,12 @@ export function computerAskReasonLine(card: Pick<ComputerAskCard, "reason" | "de
   }
 }
 
+import { replaceControlAndBidiRuns } from "./control-chars.ts";
+
 /** What a bot wrote as its reason, made safe for one line on the card: no control or direction characters, at most 200. */
 export function cleanAskWhy(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  // eslint-disable-next-line no-control-regex
-  const line = value.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]+/g, " ").replace(/\s+/g, " ").trim();
+  const line = replaceControlAndBidiRuns(value, " ").replace(/\s+/g, " ").trim();
   if (!line) return undefined;
   return line.length > 200 ? `${line.slice(0, 199).trimEnd()}…` : line;
 }
