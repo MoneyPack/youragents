@@ -1,8 +1,7 @@
 // Claude Code over stream-json both ways: prompt on stdin, one retained CLI process per thread,
 // each turn settled by the CLI's own `result` frame.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { createServer as createNetServer } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, dirname, isAbsolute, normalize } from "node:path";
 
@@ -23,6 +22,7 @@ import { claudeElicitations } from "./claude-elicitation.ts";
 import { readCostHistory, recordCostState } from "./claude-cost-history.ts";
 import { classifyResumeFailure, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../resume-recovery.ts";
 import { ClaudeLoginController } from "./claude-login-auth.ts";
+import { createPermissionBroker, type Ask } from "./claude-permission-broker.ts";
 
 import type {
   DriverCreateInput,
@@ -330,25 +330,7 @@ function removePrivateTempDir(filePath: string | null | undefined): boolean {
   }
 }
 
-interface Ask {
-  id: string;
-  kind: "permission" | "question";
-  tool: string;
-  input: Record<string, unknown>;
-  at: number;
-}
-type AskBehavior = "allow" | "deny" | "answer";
-type AskResolutionSource = "user" | "timeout" | "system";
-
-const DENY_TIMEOUT_NOTE =
-  "YourAgents: nobody answered this permission request in time. Skip this action and finish what you can without it.";
-const DUPLICATE_ASK_ID_NOTE = "YourAgents: duplicate ask id — skipping this request.";
-
-function systemEndedReply(kind: Ask["kind"]): { behavior: AskBehavior; message: string } {
-  return kind === "question"
-    ? { behavior: "answer", message: "YourAgents: the turn is ending — wrap up." }
-    : { behavior: "deny", message: "YourAgents: the turn ended" };
-}
+export { createPermissionBroker, type Ask, type AskBehavior, type AskResolutionSource } from "./claude-permission-broker.ts";
 
 function askQuestions(ask: Ask): AskQuestion[] | null {
   return ask.tool === ASK_USER_QUESTION_TOOL || ask.tool === ASK_USER_TOOL ? parseAskQuestions(ask.input) : null;
@@ -448,160 +430,6 @@ export function brokerSocketCandidates(threadId: string, botId?: string): string
     `${base}-${randomBytes(3).toString("hex")}`,
     `${base}-${randomBytes(3).toString("hex")}`,
   ];
-}
-
-export async function createPermissionBroker(opts: {
-  socketPaths: string[];
-  onAsk: (ask: Ask) => void;
-  onResolve: (resolved: Ask & { behavior: AskBehavior; source: AskResolutionSource }) => void;
-  isActive?: () => boolean;
-  timeoutMs?: number;
-}) {
-  const timeoutMs = opts.timeoutMs ?? 15 * 60_000;
-  const pending = new Map<
-    string,
-    { ask: Ask; finish: (behavior: AskBehavior, message: string | undefined, source: AskResolutionSource, always?: boolean) => void }
-  >();
-  // server.close() leaves open connections wired: asks after close must never become cards.
-  let closed = false;
-  let boundPath = opts.socketPaths[0] ?? "";
-  const connectionHandler = (conn: import("node:net").Socket) => {
-    conn.on("error", () => {});
-    conn.setEncoding("utf8");
-    let buf = "";
-    conn.on("data", (chunk) => {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) !== -1) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
-        let msg: any;
-        try {
-          msg = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (msg.t !== "ask") continue;
-        const askId = String(msg.id ?? newId());
-        const kind = msg.kind === "question" ? ("question" as const) : ("permission" as const);
-        if (closed) {
-          // Always answer: permission-proxy.ts resolves only on an answer, so a drop hangs the tool.
-          try {
-            conn.write(JSON.stringify({ t: "answer", id: askId, ...systemEndedReply(kind) }) + "\n");
-          } catch {}
-          continue;
-        }
-        // A retained process keeps its proxy connection between turns; late asks fail closed.
-        if (opts.isActive && !opts.isActive()) {
-          try {
-            conn.write(JSON.stringify({ t: "answer", id: askId, ...systemEndedReply(kind) }) + "\n");
-          } catch {}
-          continue;
-        }
-        // `pending` is server-scoped: a duplicate id would orphan the first ask.
-        if (pending.has(askId)) {
-          // askId is client-controlled; JSON.stringify keeps it from corrupting the log line.
-          console.error(`permission broker on ${boundPath}: duplicate ask id ${JSON.stringify(askId)} — denying`);
-          try {
-            conn.write(JSON.stringify({ t: "answer", id: askId, behavior: "deny", message: DUPLICATE_ASK_ID_NOTE }) + "\n");
-          } catch {}
-          continue;
-        }
-        const ask: Ask = { id: askId, kind, tool: msg.tool ?? "tool", input: msg.input ?? {}, at: Date.now() };
-        const finish = (behavior: AskBehavior, message: string | undefined, source: AskResolutionSource, always?: boolean) => {
-          if (!pending.delete(askId)) return;
-          clearTimeout(timer);
-          try {
-            // On `always` the proxy returns the CLI's own suggested rules, so Claude, not the
-            // harness, remembers the allow. `source` keeps a timeout note from passing as human words.
-            conn.write(
-              JSON.stringify({ t: "answer", id: askId, behavior, message, source, ...(always ? { always: true } : {}) }) + "\n",
-            );
-          } catch {}
-          opts.onResolve({ ...ask, behavior, source });
-        };
-        const timer = kind === "question" ? undefined : setTimeout(() => finish("deny", DENY_TIMEOUT_NOTE, "timeout"), timeoutMs);
-        timer?.unref?.();
-        pending.set(askId, { ask, finish });
-        opts.onAsk(ask);
-      }
-    });
-  };
-  let server: ReturnType<typeof createNetServer> | null = null;
-  for (const [index, candidate] of opts.socketPaths.entries()) {
-    const attempt = createNetServer(connectionHandler);
-    try {
-      unlinkSync(candidate);
-    } catch {}
-    let outcome = await new Promise<"listening" | (Error & { code?: string })>((resolve) => {
-      attempt.once("listening", () => resolve("listening"));
-      attempt.once("error", (error) => resolve(error as Error & { code?: string }));
-      attempt.listen(candidate);
-    });
-    // A fallback under the shared OS temp root must not be connectable by another local account.
-    if (outcome === "listening" && process.platform !== "win32") {
-      try {
-        chmodSync(candidate, 0o600);
-      } catch (error) {
-        try {
-          attempt.close();
-        } catch {}
-        try {
-          unlinkSync(candidate);
-        } catch {}
-        outcome = error as Error & { code?: string };
-      }
-    }
-    if (outcome === "listening") {
-      if (index > 0) {
-        console.error(`permission broker: ${opts.socketPaths[0]} is still held — bound fallback ${candidate}`);
-      }
-      boundPath = candidate;
-      server = attempt;
-      attempt.on("error", (error) => {
-        console.error(`permission broker error on ${candidate}: ${error.message}`);
-      });
-      break;
-    }
-    try {
-      attempt.close();
-    } catch {}
-    if (index === opts.socketPaths.length - 1) {
-      console.error(`permission broker unavailable on ${candidate}: ${outcome.message}`);
-      break;
-    }
-  }
-  // Fail closed: an unbound candidate could connect the proxy to a stale or unrelated listener.
-  if (!server) throw new Error("claude: permission broker could not bind a local socket");
-  const drain = () => {
-    for (const p of Array.from(pending.values())) {
-      const { behavior, message } = systemEndedReply(p.ask.kind);
-      p.finish(behavior, message, "system");
-    }
-  };
-  return {
-    answer(askId: string, behavior: AskBehavior, message?: string, always?: boolean): boolean {
-      const p = pending.get(askId);
-      if (!p) return false;
-      if (p.ask.kind === "question" ? behavior !== "answer" : behavior === "answer") return false;
-      p.finish(behavior, message, "user", always && behavior === "allow");
-      return true;
-    },
-    pause() {
-      drain();
-    },
-    close() {
-      closed = true;
-      drain();
-      try {
-        server?.close();
-      } catch {}
-      try {
-        unlinkSync(boundPath);
-      } catch {}
-    },
-    socketPath: boundPath,
-  };
 }
 
 function decodeToolList(value: unknown, field: "tools" | "disallowedTools"): string[] | undefined {

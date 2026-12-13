@@ -41,6 +41,7 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
+import { activeTaskMirror, persistedPin, replaceRecordInPlace, taskCountsAsBotUnread } from "./store-helpers.ts";
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
   SecretRequestCardData, Surface, TaskClosedBy, TaskOpenedBy, TaskUsage,
@@ -112,13 +113,6 @@ export type GroupTaskPatch = Partial<Pick<GroupTaskRecord, "title" | "pinned">> 
 
 function mirrorActiveGroupTask(group: GroupRecord, task: GroupTaskRecord): void {
   Object.assign(group, { threadId: task.threadId, pinnedCwd: task.pinnedCwd, pinnedMessageId: task.pinnedMessageId });
-}
-
-function persistedPin<T extends { pinned?: boolean }>(task: T): T {
-  if (task.pinned === true) return task;
-  if (!("pinned" in task)) return task;
-  const { pinned: _pinned, ...rest } = task;
-  return rest as T;
 }
 
 export const ACTIVITY_BUSY: ReadonlySet<BotActivity> = new Set(["working", "waiting-on-you", "no-signal"]);
@@ -278,10 +272,6 @@ export function pruneRoomHolds(group: Pick<GroupRecord, "memberIds" | "holds" | 
     const kept = Object.fromEntries(Object.entries(map).filter(([botId]) => group.memberIds.includes(botId)));
     if (Object.keys(kept).length !== Object.keys(map).length) (group as Record<typeof key, unknown>)[key] = kept;
   }
-}
-
-function taskCountsAsBotUnread(task: { unread?: boolean; routineRunId?: string }): boolean {
-  return Boolean(task.unread) && !task.routineRunId;
 }
 
 export class Store {
@@ -2109,9 +2099,11 @@ export class Store {
       ...(typeof taskPatch.title === "string" ? { title: taskPatch.title.trim().slice(0, 80) || UNTITLED_THREAD } : {}) });
     const others = updateBotDefault ? this.withDefaultModel(bot, selection)! : bot.tasks!;
     const nextTasks = bot.tasks!.map((candidate, index) => candidate === task ? nextTask : others[index]!);
-    const botPatch = updateBotDefault ? { modelSelection: structuredClone(selection), ...approval } : {};
+    const active = nextTasks.find((candidate) => candidate.threadId === bot.threadId);
+    const botPatch = { ...(updateBotDefault ? { modelSelection: structuredClone(selection), ...approval } : {}),
+      ...(active ? activeTaskMirror(active) : {}), unread: nextTasks.some(taskCountsAsBotUnread) };
     this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...botPatch, tasks: nextTasks } : candidate));
-    bot.tasks!.forEach((candidate, index) => Object.assign(candidate, nextTasks[index]));
+    bot.tasks!.forEach((candidate, index) => replaceRecordInPlace(candidate, nextTasks[index]!));
     Object.assign(bot, botPatch);
     this.emit({ type: "bot", botId });
     return task;
@@ -2130,10 +2122,11 @@ export class Store {
     const moved = bot.tasks.filter((_, index) => patches[index]).map((task) => task.threadId);
     if (!moved.length) return [];
     const nextTasks = bot.tasks.map((task, index) => patches[index] ? { ...task, ...patches[index] } : task);
-    this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, tasks: nextTasks } : candidate));
-    bot.tasks.forEach((task, index) => { if (patches[index]) Object.assign(task, patches[index]); });
-    const active = bot.tasks.find((task) => task.threadId === bot.threadId);
-    if (active) this.mirrorActiveTask(bot, active);
+    const active = nextTasks.find((task) => task.threadId === bot.threadId);
+    const botPatch = { ...(active ? activeTaskMirror(active) : {}), unread: nextTasks.some(taskCountsAsBotUnread) };
+    this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...botPatch, tasks: nextTasks } : candidate));
+    bot.tasks.forEach((task, index) => { if (patches[index]) replaceRecordInPlace(task, nextTasks[index]!); });
+    Object.assign(bot, botPatch);
     this.emit({ type: "bot", botId });
     return moved;
   }

@@ -224,4 +224,53 @@ describe("warm summaries for a Claude conversation", () => {
     g.host.sawThread("t1");
     expect(g.holds).toEqual([{ threadId: "t1", until: g.now() + PRESENCE_HOLD_MS }]);
   });
+
+  it("snapshots history before compacting so a waiting user prompt neither drops an exchange nor gets buried", async () => {
+    let releaseCompact!: (result: IdleCompactResult) => void;
+    const inserted: Array<{ anchorId: string | undefined; msg: Partial<Message> }> = [];
+    const baseSetup = setup({}, { tokens: 170_000 });
+    const f = setup({
+      store: {
+        taskByThread: (_botId: string, threadId: string) => (threadId === "t1" ? baseSetup.task : undefined),
+        botByThread: (threadId: string) => (threadId === "t1" ? { id: "b1" } : undefined),
+        groupByThread: () => undefined,
+        activePath: () => baseSetup.messages,
+        appendMessage: (_threadId: string, message: Partial<Message>) => { baseSetup.appended.push(message as Message); return message as Message; },
+        insertMessageAfter: (_threadId: string, anchorId: string | undefined, message: Partial<Message>) => {
+          inserted.push({ anchorId, msg: message });
+          return message as Message;
+        },
+        setResumeCursor: (_botId: string, instanceId: string, cursor: unknown) => { baseSetup.task.resumeCursors[instanceId] = cursor; },
+        setHandedMessages: (_botId: string, _threadId: string, instanceId: string, state: HandedState) => { baseSetup.task.handedMessages[instanceId] = state; },
+      } as unknown as WarmSummaryHostDeps["store"],
+      instance: () => ({
+        adapter: {
+          cacheKeepWarm: {
+            compact: () => new Promise<IdleCompactResult>((resolve) => { releaseCompact = resolve; }),
+            hold: () => true,
+          },
+        },
+      }),
+    }, { tokens: 170_000 });
+
+    f.finishTurn();
+    await f.advance(WARM_SUMMARY_SOON_MS);
+    const priorAnchor = baseSetup.messages.at(-1)!.id;
+    const u4 = line("user", "brand new user question");
+    baseSetup.messages.push(u4);
+    const waiting = f.host.beforeTurn("t1", () => true);
+    releaseCompact({
+      ok: true, session: "fork-session", sessionBefore: "live-session",
+      input: 4, cacheRead: 150_000, cacheWrite: 40, output: 2_400, costUsd: 0.2, model: "claude-opus-5-5",
+    });
+    await expect(waiting).resolves.toBe("waited");
+    expect(baseSetup.task.handedMessages.claude?.through).toBe(baseSetup.messages[1]!.id);
+    expect(inserted).toEqual([
+      expect.objectContaining({
+        anchorId: priorAnchor,
+        msg: expect.objectContaining({ kind: "activity" }),
+      }),
+    ]);
+    expect(baseSetup.appended).toEqual([]);
+  });
 });

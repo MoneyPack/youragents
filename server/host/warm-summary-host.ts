@@ -32,7 +32,9 @@ export const PRESENCE_HOLD_MS = 10 * 60_000;
 type CompactFn = (threadId: string, options: { instructions: string; session?: string; signal?: AbortSignal }) => Promise<IdleCompactResult>;
 
 export interface WarmSummaryHostDeps {
-  store: Pick<Store, "taskByThread" | "botByThread" | "groupByThread" | "activePath" | "appendMessage" | "setResumeCursor" | "setHandedMessages">;
+  store: Pick<Store, "taskByThread" | "botByThread" | "groupByThread" | "activePath" | "appendMessage" | "setResumeCursor" | "setHandedMessages"> & {
+    insertMessageAfter?: Store["insertMessageAfter"];
+  };
   instance(instanceId: string): { adapter: { cacheKeepWarm?: { compact?: CompactFn; hold(threadId: string, until: number | null): boolean } } } | null | undefined;
   /** Off with `context.autoCompact: false` or OMB_WARM_SUMMARY=0. */
   enabled(): boolean;
@@ -99,17 +101,22 @@ export function createWarmSummaryHost(deps: WarmSummaryHostDeps) {
     const compact = deps.instance(instanceId)?.adapter.cacheKeepWarm?.compact;
     const session = store.taskByThread(botId, threadId)?.resumeCursors[instanceId];
     if (!compact || typeof session !== "string") return { ok: false, reason: "the conversation has no session to summarize" };
-    const result = await compact(threadId, { instructions: summaryInstructions(store.activePath(threadId)), session, signal: control.signal });
+    const pathBeforeCompact = [...store.activePath(threadId)];
+    const result = await compact(threadId, { instructions: summaryInstructions(pathBeforeCompact), session, signal: control.signal });
     if (!result.ok) return { ok: false, reason: result.reason, retry: result.busy === true && !control.signal.aborted };
     deps.book(target, result);
     // Applied only to the conversation as it was: on the same session, and with no turn begun since (but the one waiting).
     const task = store.taskByThread(botId, threadId);
     if (task?.resumeCursors[instanceId] !== result.sessionBefore) return { ok: false, reason: "the conversation moved to another session" };
     if (control.signal.aborted || (!control.awaited() && deps.busy(botId, threadId))) return { ok: false, reason: "a turn started while summarizing" };
-    const { state, exchanges } = keptAfterSummary(store.activePath(threadId), result.session, task.handedMessages?.[instanceId]);
+    const { state, exchanges } = keptAfterSummary(pathBeforeCompact, result.session, task.handedMessages?.[instanceId]);
     store.setResumeCursor(botId, instanceId, result.session, threadId);
     store.setHandedMessages(botId, threadId, instanceId, state);
-    store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: serverLine(deps.language?.(threadId), "server.warmSummary.summarized"), ok: true } });
+    const activityLine = { role: "bot", kind: "activity", tool: { name: serverLine(deps.language?.(threadId), "server.warmSummary.summarized"), ok: true } } as const;
+    const anchorId = pathBeforeCompact.at(-1)?.id;
+    const currentLeafId = store.activePath(threadId).at(-1)?.id;
+    if (anchorId && currentLeafId !== anchorId && store.insertMessageAfter) store.insertMessageAfter(threadId, anchorId, activityLine);
+    else store.appendMessage(threadId, activityLine);
     deps.log?.(`warm summary ${threadId}: moved to its summarized session, keeping ${exchanges} exchange(s) word for word`);
     return { ok: true };
   };

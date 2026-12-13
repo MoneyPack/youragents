@@ -77,4 +77,21 @@ describe("an engine that ends a turn saying only that its request was aborted", 
     emit("t1", { type: "runtime.error", message: "The request was aborted because the server is restarting." });
     expect(lastError()).toBe("The request was aborted because the server is restarting.");
   });
+
+  it("does not let a late interruptTurn or session.exited mask an unasked stop on the next turn", async () => {
+    const { decorated, emit, lastError } = engine();
+    emit("t1", { type: "turn.started" });
+    emit("t1", { type: "turn.completed", ok: true });
+    await decorated.adapter.interruptTurn("t1");
+    emit("t1", { type: "turn.started" });
+    emit("t1", { type: "runtime.error", message: "Request was aborted." });
+    expect(lastError()).toBe(unaskedStopMessage("Request was aborted."));
+
+    await decorated.adapter.sendTurn({ threadId: "t1", text: "go" });
+    await decorated.adapter.interruptTurn("t1");
+    emit("t1", { type: "session.exited" });
+    await decorated.adapter.sendTurn({ threadId: "t1", text: "again" });
+    emit("t1", { type: "runtime.error", message: "context canceled" });
+    expect(lastError()).toBe(unaskedStopMessage("context canceled"));
+  });
 });

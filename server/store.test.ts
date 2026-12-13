@@ -532,6 +532,32 @@ describe("Store", () => {
     expect(reloaded.taskByThread(bot.id, picked.threadId)).toMatchObject({ modelSelection: opus, approvalMode: "full" });
   });
 
+  it("switchTaskModel unpins in memory and mirrors the active task's rewind into the saved bot", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    const task = store.activeTask(bot.id)!;
+    store.patchTask(bot.id, task.threadId, { pinned: true, unread: true, resumeCursors: { claude: "old-session" } as never });
+    store.switchTaskModel(bot.id, task.threadId, { instanceId: "codex", model: "fixture-model" }, false, false,
+      { pinned: false, rewound: true, resumeCursors: {} as never, unread: false });
+    expect(task.pinned).toBeUndefined();
+    expect(bot).toMatchObject({ rewound: true, resumeCursors: {}, unread: false });
+    const reloaded = new Store(selection);
+    expect(reloaded.taskByThread(bot.id, task.threadId)?.pinned).toBeUndefined();
+    expect(reloaded.bot(bot.id)).toMatchObject({ rewound: true, resumeCursors: {}, unread: false });
+  });
+
+  it("followBotModel saves the active task's mirrored reset with the bot", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    const task = store.activeTask(bot.id)!;
+    store.switchTaskModel(bot.id, task.threadId, { instanceId: "codex", model: "fixture-model" }, false, false,
+      { resumeCursors: { codex: "session" } as never });
+    expect(store.followBotModel(bot.id, [task.threadId], () => ({ rewound: true, resumeCursors: {} as never }))).toEqual([task.threadId]);
+    expect(task.modelSelection).toBeUndefined();
+    expect(bot).toMatchObject({ rewound: true, resumeCursors: {} });
+    expect(new Store(selection).bot(bot.id)).toMatchObject({ rewound: true, resumeCursors: {} });
+  });
+
   it("createBot seeds a greeting without promising engine-specific tools", () => {
     const store = new Store(selection, undefined, undefined, "en");
     const bot = store.createBot();
