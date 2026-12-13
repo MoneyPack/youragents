@@ -45,7 +45,7 @@ export function BubbleEditor({
       <textarea
         ref={ref}
         dir="auto"
-        aria-label={t("chat.edit")}
+        aria-label={t("chat.editMessage")}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {

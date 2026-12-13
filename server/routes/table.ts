@@ -19,8 +19,8 @@ export interface RouteContext {
   readBody: typeof readBody;
 }
 
-/** Return or resolve with PASS to decline; anything else means the request was answered. */
-export type RouteHandler = (ctx: RouteContext) => typeof PASS | void | Promise<typeof PASS | void>;
+/** Resolve with PASS to decline; anything else means the request was answered. */
+export type RouteHandler = (ctx: RouteContext) => Promise<typeof PASS | void>;
 
 /** Modules with no wiring from index.ts are listed here; index.ts pushes the rest. */
 export const ROUTES: RouteHandler[] = [cloudSyncRoutes, ownMcpHttpRoutes, webPanelRoutes];
@@ -28,9 +28,8 @@ export const ROUTES: RouteHandler[] = [cloudSyncRoutes, ownMcpHttpRoutes, webPan
 /** True means stop routing. A handler that wrote a response but returned PASS still counts as answered. */
 export async function dispatchRoutes(routes: readonly RouteHandler[], ctx: RouteContext): Promise<boolean> {
   for (const route of routes) {
-    const out = route(ctx);
-    const settled = out === PASS ? PASS : await out;
-    if (settled !== PASS || ctx.res.headersSent || ctx.res.writableEnded) return true;
+    const out = await route(ctx);
+    if (out !== PASS || ctx.res.headersSent || ctx.res.writableEnded) return true;
   }
   return false;
 }
