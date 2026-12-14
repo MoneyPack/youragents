@@ -114,12 +114,19 @@ export function lenientSchema(schema: unknown, depth = 0): unknown {
   return copy;
 }
 
+const lenientValidatorCache = new WeakMap<object, ValidateFunction | null>();
+
 export function lenientToolValidator(schema: unknown): ValidateFunction | null {
   if (!isRecord(schema)) return null;
+  if (lenientValidatorCache.has(schema)) return lenientValidatorCache.get(schema) ?? null;
+  let validator: ValidateFunction | null = null;
   try {
-    if (JSON.stringify(schema).length > LENIENT_SCHEMA_CHARS) return null;
-    return compileToolSchema(lenientSchema(schema) as Json, { allErrors: true, strict: false });
+    if (JSON.stringify(schema).length <= LENIENT_SCHEMA_CHARS) {
+      validator = compileToolSchema(lenientSchema(schema) as Json, { allErrors: true, strict: false });
+    }
   } catch {
-    return null;
+    validator = null;
   }
+  lenientValidatorCache.set(schema, validator);
+  return validator;
 }

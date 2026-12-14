@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
 
 /** The sidebar as it is, or "icons": the column of avatars the person dragged its edge down to. */
 export type SidebarDensity = "comfortable" | "icons";
@@ -7,14 +6,14 @@ export type SidebarToolsLayout = "rows" | "toolbar";
 
 export const SIDEBAR_TOOLS_LAYOUTS: readonly SidebarToolsLayout[] = ["rows", "toolbar"];
 
-export const SIDEBAR_DENSITY_KEY = "youragents.localdebarDensity";
-export const SIDEBAR_TOOLS_LAYOUT_KEY = "youragents.localdebarToolsLayout";
-export const SIDEBAR_WIDTH_KEY = "youragents.localdebarWidth";
-export const SIMPLE_SIDEBAR_WIDTH_KEY = "youragents.localdebarWidth.simple";
-export const SIDEBAR_ATTENTION_PINNED_KEY = "youragents.localdebarAttentionPinned.v1";
-export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "youragents.localdebarCollapsedSections.v1";
-export const SIDEBAR_SECTION_ORDER_KEY = "youragents.localdebarSectionOrder.v1";
-export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "youragents.localdebarSectionOrder.simple.v1";
+export const SIDEBAR_DENSITY_KEY = "youragents.sidebarDensity";
+export const SIDEBAR_TOOLS_LAYOUT_KEY = "youragents.sidebarToolsLayout";
+export const SIDEBAR_WIDTH_KEY = "youragents.sidebarWidth";
+export const SIMPLE_SIDEBAR_WIDTH_KEY = "youragents.sidebarWidth.simple";
+export const SIDEBAR_ATTENTION_PINNED_KEY = "youragents.sidebarAttentionPinned.v1";
+export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "youragents.sidebarCollapsedSections.v1";
+export const SIDEBAR_SECTION_ORDER_KEY = "youragents.sidebarSectionOrder.v1";
+export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "youragents.sidebarSectionOrder.simple.v1";
 export const PINNED_CIRCLES_KEY = "youragents.pinnedCircles";
 export const UNIVERSAL_PINS_KEY = "youragents.universalPins";
 export const PINNED_CIRCLE_ORDER_KEY = "youragents.pinnedCircleOrder.v1";
@@ -380,14 +379,21 @@ export function useUniversalPins(): boolean {
 }
 
 
-const stringListSchema = z.array(z.string().min(1).max(240));
-
 function parseStringList(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    const result = stringListSchema.safeParse(parsed);
-    return result.success ? [...new Set(result.data)].slice(0, 100) : [];
+    if (!Array.isArray(parsed)) return [];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of parsed) {
+      if (typeof entry !== "string" || entry.length < 1 || entry.length > 240) return [];
+      if (!seen.has(entry)) {
+        seen.add(entry);
+        out.push(entry);
+      }
+    }
+    return out.slice(0, 100);
   } catch {
     return [];
   }

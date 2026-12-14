@@ -407,6 +407,49 @@ describe("ClaudeDriver.decodeConfig", () => {
       }
     },
   );
+
+  it.skipIf(process.platform === "win32")(
+    "resolves pending asks when the proxy socket closes and returns false for answers on a dead socket",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "omb-broker-close-"));
+      const socketPath = join(dir, "broker.sock");
+      const asks: Array<{ id: string }> = [];
+      const resolved: Array<{ id: string; behavior: string; source: string }> = [];
+      const broker = await createPermissionBroker({
+        socketPaths: [socketPath],
+        onAsk: (ask) => asks.push(ask),
+        onResolve: (entry) => resolved.push(entry),
+      });
+      try {
+        const conn1 = connect(socketPath);
+        await new Promise<void>((resolve, reject) => {
+          conn1.on("connect", resolve);
+          conn1.on("error", reject);
+        });
+        conn1.write(JSON.stringify({ t: "ask", id: "q-close", kind: "question", tool: "AskUserQuestion", input: {} }) + "\n");
+        await expect.poll(() => asks.length).toBe(1);
+        conn1.destroy();
+        await expect.poll(() => resolved.length).toBe(1);
+        expect(resolved[0]).toMatchObject({ id: "q-close", behavior: "answer", source: "system" });
+        expect(broker.answer("q-close", "answer", "yes")).toBe(false);
+
+        const conn2 = connect(socketPath);
+        await new Promise<void>((resolve, reject) => {
+          conn2.on("connect", resolve);
+          conn2.on("error", reject);
+        });
+        conn2.write(JSON.stringify({ t: "ask", id: "p-dead", kind: "permission", tool: "Bash", input: { command: "ls" } }) + "\n");
+        await expect.poll(() => asks.length).toBe(2);
+        conn2.destroy();
+        await expect.poll(() => resolved.length).toBe(2);
+        expect(broker.answer("p-dead", "allow")).toBe(false);
+        expect(resolved[1]).toMatchObject({ id: "p-dead", behavior: "deny", source: "system" });
+      } finally {
+        broker.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("ClaudeDriver turns (fake CLI)", () => {

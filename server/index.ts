@@ -213,15 +213,12 @@ import {
   type SteerOutcome,
   newId,
 } from "./contracts.ts";
-import { RETRY_MAX_ATTEMPTS } from "./drivers/retry.ts";
+import { RETRY_MAX_ATTEMPTS } from "./drivers/retry.ts"; import { cursorsAfterRewind } from "./resume-recovery.ts";
 import { recoveryCapabilityError, startupBackups } from "./automatic-recovery.ts";
 import { createQuotaSwitchHost } from "./host/quota-switch.ts"; import { quotaSwitchEnabled } from "./quota-switch.ts";
 import { decodeGeneratedImage } from "./generated-image.ts";
 import { createMcpServersHost } from "./host/mcp-servers-host.ts"; import { createLimitTakeover, signedOutStop } from "./host/limit-takeover.ts";
-import {
-  isRemoteMcpServer,
-  parseStoredMcpServer,
-} from "./mcp-registry.ts";
+import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
 import { attachCustomMcp } from "./mcp-result-budget.ts";
 import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts";
 import {
@@ -5063,6 +5060,7 @@ const watchdog = new TurnWatchdog({
         groupSpeakers.delete(turn.threadId);
         const remaining = group ? activeGroupSpeaker(group.id) : undefined;
         store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null, unread: true });
+        drainQueuedChannelSends();
       }
       // A cleared UI busy flag must not strand this finished generation's computer claim.
       releaseTurnResources(stalledResourceOwner);
@@ -5086,8 +5084,8 @@ watchdog.start();
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
-  if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
-  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
+  if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true, event.requestId);
+  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false, event.requestId);
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
   else if (event.type === "turn.wait_ended") watchdog.setWaitingOnComputer(event.threadId, false);
   else if (event.type === "turn.completed") {
@@ -7811,12 +7809,11 @@ async function beginTurn(
       }
       if (opts?.runOn === "cloud") {
         const readiness = await cloudRoutineReadiness(botId, threadId);
-        if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) {
-          throw new DirectTurnSetupCancelled("turn stopped during cloud readiness");
-        }
+        if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during cloud readiness");
         if (!readiness.ready) throw new Error(readiness.reason ?? "The cloud computer is not ready");
       }
       await warmSummaries.beforeTurn(threadId, () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId));
+      if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during context setup");
       if (usesNativeImageInput && !opts?.compactOnly) turnImages.push(...await videoFramesWithin(turnImages.length, resolvedImages.videos));
       await compactConversation({ bot, threadId, generation: dispatchClaimId, instance, model,
         excludedIds: new Set([userMessage.id, ...(opts?.excludeMessageIds ?? [])]), manual: opts?.compactOnly === true });
@@ -8464,6 +8461,7 @@ async function beginTurn(
       const startupRecovery = (opts?.automaticRecoveryIndex ?? 0) < startupBackups(liveBot ?? bot, cfg.automaticRecovery).length;
       const held = limitTakeover.heldAtStart(bot, { instanceId, model }, startupRecovery); // a limit or a sign-out already known: straight to an AI that can carry on, with the reset only when one was named
       if (held) throw held.scope === "signed-out" ? Object.assign(new TurnAuthenticationRefusedError(`signed-out-${randomUUID()}`, `${engineName(instanceId)} is signed out.`, true), userErrorFields(userError("serverError.engine.signedOut", { name: engineName(instanceId) }))) : new TurnUsageLimitRefusedError(`limit-${randomUUID()}`, `${engineName(instanceId)} is at its usage limit.`, held.resetsAt, held.scope, true);
+      const preDispatchCursors = rewound ? structuredClone(task.resumeCursors ?? {}) : undefined;
       const dispatch = await guardTurnDispatch(shareNote.after(savedSteps.dispatch.sendTurn(instance, personLine && !opts?.unattended && !opts?.app?.context && !guestConfined ? { botId: bot.id, message: userMessage, turnText: text, placePicked: wants === "local" && placeSource !== "auto-pin" } : null, {
         threadId,
         botId: bot.id,
@@ -8515,7 +8513,7 @@ async function beginTurn(
         settleDirectFollowup(dispatchClaimId);
       }
       clearDirectTurnDispatch(threadId, dispatchClaimId);
-      if (rewound) store.patchTask(bot.id, threadId, { rewound: false, resumeCursors: {} });
+      if (rewound) store.patchTask(bot.id, threadId, { rewound: false, resumeCursors: cursorsAfterRewind(preDispatchCursors, store.taskByThread(bot.id, threadId)?.resumeCursors) });
       if (contextReset && record) store.patchTask(bot.id, threadId, { appliedCompactionId: record.id, contextFloor: undefined });
       // Consume only the marker this turn replayed; a newer one that landed during setup must survive.
       if (!isExternalContextMarker(task.lastInstanceId) || task.lastInstanceId === externalContextMarker) {
@@ -8620,13 +8618,13 @@ async function beginTurn(
             });
             const rows = takeoverScope ? limitTakeover.carriedOn(current, threadId, current.modelSelection, checked.selection, { scope: takeoverScope, ...(e instanceof TurnUsageLimitRefusedError && e.resetsAt ? { resetsAt: e.resetsAt } : {}) })
               : [{ name: `recovery: Automatic recovery: ${instance.displayName || instance.driverKind} could not start. Trying ${target.displayName || target.driverKind} · ${checked.selection.model} once in this thread.`, ok: true }]; for (const tool of rows) store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
+            await startTurn(bot.id, text, { ...opts, threadId, userMessage, editedMessageId: undefined,
+              automaticRecoveryAttempted: true, automaticRecoveryIndex: nextIndex + 1 });
             if (opts?.coordination || opts?.onSettled) {
               directCoordinationSettlers.delete(dispatchClaimId);
               // The backup begins a new root for a goal step; this attempt's root ends here.
               if (opts.goalRunId) coordinator.endTurn(dispatchClaimId, { ok: false, text: message });
             } else settleDirectCoordination(dispatchClaimId, { ok: false, text: message });
-            await startTurn(bot.id, text, { ...opts, threadId, userMessage, editedMessageId: undefined,
-              automaticRecoveryAttempted: true, automaticRecoveryIndex: nextIndex + 1 });
             // The backup now owns these callbacks: publish no failed result and release no queued receipt in between.
             directFollowupSettlers.delete(dispatchClaimId);
             return;
@@ -10471,6 +10469,7 @@ async function runClaimedGroupMemberTurn(
         groupSpeakers.delete(threadId);
         const remaining = activeGroupSpeaker(group.id);
         store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null, unread: true });
+        drainQueuedChannelSends();
       }
       const currentBot = store.bot(bot.id);
       if (currentBot?.busy) {
@@ -10494,6 +10493,7 @@ async function runClaimedGroupMemberTurn(
     if (skillAuthoring) skillAuthoringClaim.claimed = false;
     // No turn.completed follows a rejected room dispatch: retry what queued meanwhile.
     drainQueuedSends();
+    drainQueuedChannelSends();
   }
   if (heldMidTurn) {
     if (orchestration) {
@@ -11958,8 +11958,7 @@ async function stopCompanyInstances(ids: string[]) {
     }
   }
   // Freeze this cancellation batch across interruptTurn's asynchronous yield.
-  // oxlint-disable-next-line unicorn/no-useless-spread
-  for (const [threadId, speaker] of [...groupSpeakers]) {
+  for (const [threadId, speaker] of Array.from(groupSpeakers)) {
     if (groupSpeakers.get(threadId) !== speaker) continue;
     const bot = store.bot(speaker.botId);
     if (!bot || !selected.has(bot.modelSelection.instanceId)) continue;

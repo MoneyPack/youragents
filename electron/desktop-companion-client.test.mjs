@@ -67,11 +67,11 @@ describe("desktop companion endpoint", () => {
       `https://${LABEL}.youragents.local`,
     );
     // The control plane's second Cloudflare account gives addresses here.
-    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.youragents.local`)).toBe(
-      `https://${LABEL}.youragents.local`,
+    expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.youragents-si.local`)).toBe(
+      `https://${LABEL}.youragents-si.local`,
     );
-    expect(normalizeDesktopCompanionEndpoint(` ${LABEL.toUpperCase()}.youragents.local/ `)).toBe(
-      `https://${LABEL}.youragents.local`,
+    expect(normalizeDesktopCompanionEndpoint(` ${LABEL.toUpperCase()}.youragents-si.local/ `)).toBe(
+      `https://${LABEL}.youragents-si.local`,
     );
     for (const endpoint of [
       "https://unrelated.example.com",
@@ -84,9 +84,9 @@ describe("desktop companion endpoint", () => {
       "http://user@host.example-tailnet.ts.net",
       "http://host.example-tailnet.ts.net.evil.test",
       `https://${LABEL}.youragents.local.evil.test`,
-      `http://${LABEL}.youragents.local`,
-      `https://${LABEL}.youragents.local/path`,
-      `https://${LABEL}.youragents.local.evil.test`,
+      `http://${LABEL}.youragents-si.local`,
+      `https://${LABEL}.youragents-si.local/path`,
+      `https://${LABEL}.youragents-si.local.evil.test`,
       "https://youragents.local",
       "youragents.local",
       "https://evilyouragents.local",
@@ -95,7 +95,7 @@ describe("desktop companion endpoint", () => {
       "https://app.youragents.local",
       "https://accounts.youragents.local",
       "https://c-opaque.youragents.local",
-      "https://c-opaque.youragents.local",
+      "https://c-opaque.youragents-si.local",
       `https://${LABEL.slice(0, -1)}.youragents.local`,
       `https://${LABEL}0.youragents.local`,
       `https://${LABEL.replace("c-", "d-")}.youragents.local`,
@@ -109,7 +109,7 @@ describe("desktop companion endpoint", () => {
   it("accepts one c-<32 hex> label under each listed domain, and only those", () => {
     // The third domain is a one-line change; until the owner names it, nothing new is accepted.
     expect(NEXT_MANAGED_COMPANION_HOST_SUFFIX).toBe("");
-    expect(MANAGED_COMPANION_HOST_SUFFIXES).toEqual(["youragents.local", "youragents.local"]);
+    expect(MANAGED_COMPANION_HOST_SUFFIXES).toEqual(["youragents.local", "youragents-si.local"]);
     expect(Object.isFrozen(MANAGED_COMPANION_HOST_SUFFIXES)).toBe(true);
     for (const suffix of MANAGED_COMPANION_HOST_SUFFIXES) {
       expect(suffix).toMatch(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
@@ -137,7 +137,7 @@ describe("desktop companion endpoint", () => {
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: hostedAccess })).toEqual(
       hostedAccess,
     );
-    const secondDomain = { ...access, endpoint: `https://${LABEL}.youragents.local` };
+    const secondDomain = { ...access, endpoint: `https://${LABEL}.youragents-si.local` };
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: secondDomain })).toEqual(
       secondDomain,
     );

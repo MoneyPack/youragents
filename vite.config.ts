@@ -47,7 +47,21 @@ const include = [
 export default defineConfig({
   plugins: [react(), tailwindcss(), railPage()],
   build: {
-    rollupOptions: { input: { index: page("./index.html"), rail: page("./rail.html") } },
+    rollupOptions: {
+      input: { index: page("./index.html"), rail: page("./rail.html") },
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/scheduler/")) return "react";
+          if (id.includes("ag-grid")) return "ag-grid";
+          if (id.includes("@codemirror") || id.includes("/codemirror/")) return "codemirror";
+          if (id.includes("vega")) return "vega";
+          if (id.includes("mermaid")) return "mermaid";
+          if (id.includes("novnc")) return "novnc";
+          return undefined;
+        },
+      },
+    },
   },
   define: {
     __APP_VERSION__: JSON.stringify(version),

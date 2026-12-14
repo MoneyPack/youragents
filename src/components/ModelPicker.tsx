@@ -1,4 +1,4 @@
-import { engineDisplayName } from "@/lib/engine-rail";
+import { engineDisplayName } from "@/lib/engine-rail"; import { imeComposing } from "@/lib/send-key";
 import { modelLabel, modelProvider } from "@/lib/model-label";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -553,7 +553,7 @@ export function ModelPicker({
   );
 
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing || event.defaultPrevented || !(event.target instanceof HTMLElement)) return;
+    if (imeComposing(event.nativeEvent) || event.defaultPrevented || !(event.target instanceof HTMLElement)) return;
     if (event.key !== "Escape") return modelMenuKey(event, { query, typed, close: () => close(true) });
     event.preventDefault();
     event.stopPropagation();

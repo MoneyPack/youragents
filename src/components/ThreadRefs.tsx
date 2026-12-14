@@ -42,8 +42,10 @@ const signatureOf = (refs: ThreadRefCandidate[]) =>
 
 export function ThreadRefsProvider({ children }: { children: ReactNode }) {
   const { state } = useStore();
-  const next = collectThreadRefs(state.bots, state.groups);
-  const signature = signatureOf(next);
+  const { next, signature } = useMemo(() => {
+    const collected = collectThreadRefs(state.bots, state.groups);
+    return { next: collected, signature: signatureOf(collected) };
+  }, [state.bots, state.groups]);
   const cache = useRef({ signature, threads: next });
   if (cache.current.signature !== signature) cache.current = { signature, threads: next };
   const threads = cache.current.threads;

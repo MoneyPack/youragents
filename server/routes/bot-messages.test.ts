@@ -563,3 +563,62 @@ describe("POST /api/bots/:id/messages from a registered phone", () => {
     expect(state.phoneSends).toEqual([]);
   });
 });
+
+describe("POST /api/bots/:id/interrupt", () => {
+  it("routes a room-turn interrupt through runningTurnInstance rather than the bot's 1:1 thread override", async () => {
+    const claudeInterrupt = vi.fn(async () => {});
+    const codexInterrupt = vi.fn(async () => {});
+    const store = new Store(() => sonnet);
+    const bot = store.createBot({ name: "Scout" });
+    const threadId = bot.threadId;
+    const routes = [createBotMessageRoutes({
+      store,
+      routines: () => ({ activeBotRunForBot: () => undefined }) as never,
+      desktopManaged: true,
+      cloudHome: false,
+      DirectSendRefused,
+      acceptDirectSend: async () => { throw new Error("unused"); },
+      directSendRefusal: () => null,
+      usageTriggerFor: () => ({ kind: "user" }),
+      messageSender: () => undefined,
+      cloudGuestSendRefusal: () => null,
+      resolveReplyTarget: () => undefined,
+      requestedTaskBot: () => store.projectBotForTask(bot.id, threadId)!,
+      startTurn: async () => { throw new Error("unused"); },
+      threadBusy: () => false,
+      botAtThreadCapacity: () => false,
+      parksBehindCoordination: () => false,
+      activeGroupTurnForBot: () => ({ group: store.createGroup("Room", [bot.id]), threadId: "room-t1" }),
+      runningTurnInstance: (_b: unknown, targetThreadId: string) =>
+        (targetThreadId === "room-t1"
+          ? { instanceId: "claude", driverKind: "claudeAgent", adapter: { interruptTurn: claudeInterrupt } }
+          : undefined) as never,
+      botForThread: () => ({ ...bot, modelSelection: { instanceId: "codex", model: "gpt-5" } }),
+      directTurnDispatchClaims: { get: () => undefined },
+      registry: {
+        get: (id: string) => (id === "codex"
+          ? { instanceId: "codex", driverKind: "codex", adapter: { interruptTurn: codexInterrupt } }
+          : { instanceId: "claude", driverKind: "claudeAgent", adapter: { interruptTurn: claudeInterrupt } }) as never,
+      },
+      cancelDirectTurnDispatch: () => {},
+      cancelGroupTurnOperations: () => {},
+      revokeInternalCapabilitiesForThread: () => {},
+      closeOpenApprovals: () => {},
+      liveTurn: () => undefined,
+      stopThreadForPerson: async () => {},
+    } as unknown as BotMessageRouteDeps)];
+    const srv = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] }, json, readBody });
+    });
+    servers.push(srv);
+    await new Promise<void>((ready) => srv.listen(0, "127.0.0.1", ready));
+    const port = (srv.address() as AddressInfo).port;
+    const response = await fetch(`http://127.0.0.1:${port}/api/bots/${bot.id}/interrupt`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
+    });
+    expect(response.status).toBe(200);
+    expect(claudeInterrupt).toHaveBeenCalledWith("room-t1");
+    expect(codexInterrupt).not.toHaveBeenCalled();
+  });
+});

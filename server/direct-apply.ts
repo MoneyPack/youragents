@@ -19,8 +19,7 @@ export function appliesNow(args: { fullAccess: boolean; ownerMustConfirm: boolea
   return args.fullAccess ? "full-access" : "level";
 }
 
-/** Trigger (routine) requests only: why a change applied, for the decision log. Every trigger change applies since
- * Triggers v2; this no longer decides whether a card waits. */
+/** Trigger (routine) requests only: why a change applied, for the decision log. */
 export function directApply(args: {
   fullAccess: boolean;
   botId: string;

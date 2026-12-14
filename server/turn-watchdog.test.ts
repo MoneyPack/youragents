@@ -243,6 +243,31 @@ describe("TurnWatchdog", () => {
     expect(dog.answering("bot1")).toBe(false);
     expect(dog.answering("bot2")).toBe(true);
   });
+
+  it("keeps waiting across overlapping human and computer requests until every open wait finishes", () => {
+    const { dog, stalls, tick } = rig();
+    dog.watch("t1", "bot1");
+    dog.setWaitingOnHuman("t1", true, "r1");
+    dog.setWaitingOnHuman("t1", true, "r2");
+    dog.setWaitingOnHuman("t1", false, "r1");
+    tick(STALL * 10);
+    dog.sweep();
+    expect(dog.waiting("t1")).toBe(true);
+    expect(stalls).toHaveLength(0);
+    dog.setWaitingOnHuman("t1", false, "r2");
+    expect(dog.waiting("t1")).toBe(false);
+    dog.setWaitingOnComputer("t1", true);
+    dog.setWaitingOnComputer("t1", true);
+    dog.setWaitingOnComputer("t1", false);
+    tick(STALL * 10);
+    dog.sweep();
+    expect(dog.waiting("t1")).toBe(true);
+    expect(stalls).toHaveLength(0);
+    dog.setWaitingOnComputer("t1", false);
+    tick(STALL + 1);
+    dog.sweep();
+    expect(stalls).toHaveLength(1);
+  });
 });
 
 // The harness's stall handler (index.ts), run without starting a server.

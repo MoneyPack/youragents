@@ -122,20 +122,29 @@ export interface BackoffWait {
 }
 
 export function interruptibleDelay(ms: number, signal?: AbortSignal): BackoffWait {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let onCancel: (() => void) | null = null;
+  if (signal?.aborted) return { promise: Promise.resolve("cancelled"), cancel: () => {} };
+  let cancel = () => {};
   const promise = new Promise<"elapsed" | "cancelled">((resolve) => {
-    timer = setTimeout(() => resolve("elapsed"), Math.max(1, ms));
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (onCancel) signal?.removeEventListener("abort", onCancel);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve("elapsed");
+    }, Math.max(1, ms));
     timer.unref?.();
-    if (signal?.aborted) return resolve("cancelled");
-    onCancel = () => {
-      clearTimeout(timer!);
+    const onCancel = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       resolve("cancelled");
     };
+    cancel = onCancel;
     signal?.addEventListener("abort", onCancel, { once: true });
   });
-  return {
-    promise,
-    cancel: () => onCancel?.(),
-  };
+  return { promise, cancel };
 }

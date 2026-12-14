@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Bot as BotIcon, MessageSquare, Search, Users } from "lucide-react";
 import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
 import { rankByName } from "@/lib/palette-rank";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import type { SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 
 type PaletteEntry =
   | { kind: "bot"; bot: Bot }
@@ -28,6 +29,10 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const [messageHits, setMessageHits] = useState<SearchHit[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const close = useCallback(() => setOpen(false), []);
+  useModalDialog(dialogRef, close);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -92,6 +97,8 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     ...(q ? messageHits.map((hit): PaletteEntry => ({ kind: "message", hit })) : []),
   ];
   const selected = entries.length ? Math.min(cursor, entries.length - 1) : 0;
+  const optionId = (index: number) => `${listId}-opt-${index}`;
+  const activeOptionId = entries.length ? optionId(selected) : undefined;
 
   const activate = async (entry: PaletteEntry) => {
     if (entry.kind === "message") {
@@ -134,6 +141,10 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const row = (key: string, index: number, onPick: () => void, children: React.ReactNode, twoLine = false) => (
     <button
       key={key}
+      id={optionId(index)}
+      type="button"
+      role="option"
+      aria-selected={index === selected}
       ref={index === selected ? selectedRef : undefined}
       onClick={onPick}
       // mousemove, not mouseenter: rows shifting under a resting pointer must not steal the keyboard selection.
@@ -155,15 +166,22 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
       onKeyDown={onKeyDown}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t("palette.label")}
         className="popover-surface flex max-h-[min(480px,70vh)] w-full max-w-[560px] flex-col overflow-hidden rounded-xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
       >
         <div className="flex items-center gap-3 border-b border-hairline/40 px-4 py-3">
-          <Search size={16} className="shrink-0 text-ink-secondary" />
+          <Search size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
           <input
             autoFocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={activeOptionId}
+            aria-autocomplete="list"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t("commandPalette.searchLabel")}
@@ -174,7 +192,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
             esc
           </kbd>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div id={listId} role="listbox" className="min-h-0 flex-1 overflow-y-auto p-2">
           {entries.length === 0 && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">
               {q ? t("sidebar.noMatch", { query }) : t("palette.empty")}

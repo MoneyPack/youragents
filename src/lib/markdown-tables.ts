@@ -105,7 +105,7 @@ function repairParagraph(text: string): string {
 }
 
 export function repairMarkdownTables(text: string): string {
-  if (!text.includes("|")) return text;
+  if (!text.includes("|") || !text.includes("--")) return text;
   const out: string[] = [];
   let cursor = 0;
   for (const node of fromMarkdown(text).children) {

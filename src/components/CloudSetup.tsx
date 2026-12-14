@@ -51,25 +51,35 @@ function CloudReady({ routine, onDone }: { routine?: Routine; onDone: () => void
   const [motion, setMotion] = useState<{ kind: MausMotion; key: number }>({ kind: "none", key: 0 });
   const [leaving, setLeaving] = useState(false);
   const [run, setRun] = useState<"idle" | "starting" | "started" | "failed">("idle");
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const hasRoutine = Boolean(routine);
   useEffect(() => {
     // One frame late: a motion issued in the avatar's mounting commit is lost.
     const frame = requestAnimationFrame(() => setMotion({ kind: "celebrate", key: 1 }));
-    const timer = setTimeout(() => setLeaving(true), routine ? 20_000 : 9000);
-    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(onDone, 200);
+    if (run === "starting" || run === "started") return;
+    const timer = setTimeout(() => setLeaving(true), hasRoutine ? 20_000 : 9000);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasRoutine, run]);
+  useEffect(() => {
+    if (run !== "started") return;
+    const timer = setTimeout(() => setLeaving(true), 1800);
+    return () => clearTimeout(timer);
+  }, [run]);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => onDoneRef.current(), 200);
+    return () => clearTimeout(timer);
   }, [leaving]);
   const runNow = () => {
     if (!routine || run === "starting") return;
     setRun("starting");
     dispatch({
       type: "runRoutine", routineId: routine.id,
-      onStarted: () => { setRun("started"); setTimeout(() => setLeaving(true), 1800); },
+      onStarted: () => setRun("started"),
       onError: () => setRun("failed"),
     });
   };

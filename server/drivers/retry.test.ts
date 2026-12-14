@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff } from "./retry.ts";
+import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, interruptibleDelay } from "./retry.ts";
 
 describe("classifyError", () => {
   it("does not retry a provider safety block even inside a 503 or rate-limit error", () => {
@@ -143,6 +143,43 @@ describe("classifyError — usage limits", () => {
   it("keeps a per-minute rate limit transient, however it is worded", () => {
     for (const text of ["You've hit your rate limit, retry in 5s", "You hit your API rate limit"]) {
       expect(classifyError({ text }), text).toEqual({ transient: true, reason: "rate_limited" });
+    }
+  });
+});
+
+describe("interruptibleDelay", () => {
+  it("resolves cancelled immediately when already aborted without scheduling a timer", async () => {
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      ac.abort();
+      const wait = interruptibleDelay(5_000, ac.signal);
+      expect(vi.getTimerCount()).toBe(0);
+      await expect(wait.promise).resolves.toBe("cancelled");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("removes its abort listener after elapsing or cancelling", async () => {
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      const removeSpy = vi.spyOn(ac.signal, "removeEventListener");
+      const elapsed = interruptibleDelay(50, ac.signal);
+      vi.advanceTimersByTime(50);
+      await expect(elapsed.promise).resolves.toBe("elapsed");
+      expect(removeSpy).toHaveBeenCalledTimes(1);
+
+      const ac2 = new AbortController();
+      const removeSpy2 = vi.spyOn(ac2.signal, "removeEventListener");
+      const cancelled = interruptibleDelay(500, ac2.signal);
+      cancelled.cancel();
+      await expect(cancelled.promise).resolves.toBe("cancelled");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(removeSpy2).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

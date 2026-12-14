@@ -71,8 +71,10 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
   const leave = (botId: string | null, after: number) => {
     setLeaving(true);
     onLeave?.();
-    dialog.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CHIEF_FADE_MS, fill: "forwards" });
-    setTimeout(() => onDone(botId), after);
+    if (!reduced) {
+      dialog.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CHIEF_FADE_MS, fill: "forwards" });
+    }
+    setTimeout(() => onDone(botId), reduced ? 0 : after);
   };
 
   const create = () => {

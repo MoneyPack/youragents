@@ -1,4 +1,5 @@
 // Replay safety is classified from the driver's protocol state, never from provider error text (reworded, localized).
+import { isDeepStrictEqual } from "node:util";
 
 export type ResumeFailureClass =
   | "before-accept"
@@ -43,4 +44,19 @@ export function recoveryPromptFor(input: RecoveryPromptInput): RecoveryPrompt {
 
 export function rebuiltSessionNotice(engine: string): string {
   return `${engine} could not reopen this conversation's session, so it went on in a new one started from the chat; results of earlier tool calls did not carry over.`;
+}
+
+/** Keeps cursors written during a rewound turn's dispatch while clearing stale pre-rewind cursors. */
+export function cursorsAfterRewind(
+  before: Record<string, unknown> | undefined,
+  live: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!live) return {};
+  const kept: Record<string, unknown> = {};
+  for (const [instanceId, value] of Object.entries(live)) {
+    if (value !== undefined && !isDeepStrictEqual(value, before?.[instanceId])) {
+      kept[instanceId] = value;
+    }
+  }
+  return kept;
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { sendsMessage, useSendKey } from "@/lib/send-key";
+import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
 import type { userBubbleStyle } from "@/lib/user-bubble-tone";
 import { SIMPLE_BUBBLE_MAX, SIMPLE_USER_BUBBLE } from "./chat-bubble";
 
@@ -45,9 +45,11 @@ export function BubbleEditor({
       <textarea
         ref={ref}
         dir="auto"
+        aria-label={t("chat.editMessage")}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
+          if (imeComposing(e.nativeEvent)) return;
           if (sendsMessage(e.nativeEvent, sendKey)) {
             e.preventDefault();
             submit();
@@ -59,12 +61,14 @@ export function BubbleEditor({
       />
       <div className="mt-2 flex items-center justify-end gap-2">
         <button
+          type="button"
           onClick={onCancel}
           className="rounded-full px-3 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
         >
           {t("common.cancel")}
         </button>
         <button
+          type="button"
           onClick={submit}
           disabled={!draft.trim()}
           className="rounded-full bg-accent px-3 py-1 text-[13px] font-medium text-white disabled:opacity-40"

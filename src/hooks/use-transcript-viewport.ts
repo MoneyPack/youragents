@@ -193,10 +193,11 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
       const ownKeys = typeof (e.target as Element | null)?.closest === "function" &&
         Boolean((e.target as Element).closest(WIDGETS_WITH_OWN_ARROW_KEYS));
-      if (ownKeys || !canScroll()) return;
+      if (ownKeys || !canScrollUp()) return;
       if (e.key === "PageUp" || ((e.key === "Home" || e.key === "ArrowUp") && !typing)) {
         setBottomFollow(false);
       }

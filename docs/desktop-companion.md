@@ -23,10 +23,10 @@ below. The two connection types intentionally do not share credentials.
 2. Open a pairing window so the host displays a six-digit code.
 3. On the client, open **Settings → Remote access → Connect to another computer**
    and choose **Desktop companion**.
-4. Enter the host's managed companion address (`https://c-….youragents.local` or `https://c-….youragents.local`) and the six-digit code.
+4. Enter the host's managed companion address (`https://c-….youragents.local` or `https://c-….youragents-si.local`) and the six-digit code.
 5. Choose **Pair and switch to client mode**. The client restarts and opens the host's bot UI.
 
-The HTTPS address uses the host's managed outbound tunnel. TLS is verified by the operating system, and the client does not need Tailscale. HTTPS is intentionally restricted to the names YourAgents issues (`c-` and 32 hexadecimal characters under `youragents.local` or `youragents.local`) so a typo, or any other host in those domains, cannot receive the pairing code or a paired-device token. Desktop releases up to 0.1.103 accept only `youragents.local` names; update the client to pair with a host whose address is on `youragents.local`, or pair over Tailscale.
+The HTTPS address uses the host's managed outbound tunnel. TLS is verified by the operating system, and the client does not need Tailscale. HTTPS is intentionally restricted to the names YourAgents issues (`c-` and 32 hexadecimal characters under `youragents.local` or `youragents-si.local`) so a typo, or any other host in those domains, cannot receive the pairing code or a paired-device token. Desktop releases up to 0.1.103 accept only `youragents.local` names; update the client to pair with a host whose address is on `youragents-si.local`, or pair over Tailscale.
 
 ## Pair over Tailscale
 

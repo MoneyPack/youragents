@@ -9,6 +9,9 @@ export interface WatchedTurn {
   lastEventAt: number;
   waitingOnHuman: boolean;
   waitingOnComputer: boolean;
+  humanWaits: Set<string>;
+  anonHumanWaits: number;
+  computerWaits: number;
   runningTools: Set<string>;
 }
 
@@ -67,8 +70,12 @@ export class TurnWatchdog {
 
   watch(threadId: string, botId: string): void {
     const at = this.now();
-    this.turns.set(threadId, { threadId, botId, startedAt: at, lastEventAt: at, waitingOnHuman: false, waitingOnComputer: false,
-      runningTools: new Set() });
+    this.turns.set(threadId, {
+      threadId, botId, startedAt: at, lastEventAt: at,
+      waitingOnHuman: false, waitingOnComputer: false,
+      humanWaits: new Set(), anonHumanWaits: 0, computerWaits: 0,
+      runningTools: new Set(),
+    });
   }
 
   observe(event: RuntimeEvent): void {
@@ -80,17 +87,28 @@ export class TurnWatchdog {
     else turn.runningTools.add(event.itemId);
   }
 
-  setWaitingOnHuman(threadId: string, waiting: boolean): void {
+  setWaitingOnHuman(threadId: string, waiting: boolean, requestId?: string): void {
     const turn = this.turns.get(threadId);
     if (!turn) return;
-    turn.waitingOnHuman = waiting;
+    if (waiting) {
+      if (requestId) turn.humanWaits.add(requestId);
+      else turn.anonHumanWaits += 1;
+    } else if (requestId) {
+      turn.humanWaits.delete(requestId);
+    } else if (turn.anonHumanWaits > 0) {
+      turn.anonHumanWaits -= 1;
+    } else {
+      turn.humanWaits.clear();
+    }
+    turn.waitingOnHuman = turn.humanWaits.size > 0 || turn.anonHumanWaits > 0;
     turn.lastEventAt = this.now();
   }
 
   setWaitingOnComputer(threadId: string, waiting: boolean): void {
     const turn = this.turns.get(threadId);
     if (!turn) return;
-    turn.waitingOnComputer = waiting;
+    turn.computerWaits = waiting ? turn.computerWaits + 1 : Math.max(0, turn.computerWaits - 1);
+    turn.waitingOnComputer = turn.computerWaits > 0;
     turn.lastEventAt = this.now();
   }
 

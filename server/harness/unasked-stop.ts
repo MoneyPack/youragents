@@ -19,13 +19,16 @@ export function unaskedStopMessage(said: string): string {
 export function withUnaskedStops(instance: ProviderInstance): ProviderInstance {
   const adapter = instance.adapter;
   const running = new Set<string>();
+  const inFlight = new Set<string>();
   const asked = new Set<string>();
+  const clear = (threadId: string) => {
+    running.delete(threadId);
+    inFlight.delete(threadId);
+    asked.delete(threadId);
+  };
   const shown = (item: RuntimeEvent): RuntimeEvent => {
     if (item.type === "turn.started") running.add(item.threadId);
-    if (item.type === "turn.completed") {
-      running.delete(item.threadId);
-      asked.delete(item.threadId);
-    }
+    if (item.type === "turn.completed" || item.type === "session.exited") clear(item.threadId);
     if (item.type !== "runtime.error" || asked.has(item.threadId)) return item;
     const said = clientCancellation(item.message);
     return said === null ? item : { ...item, ...unaskedStopFailure(said) };
@@ -33,12 +36,21 @@ export function withUnaskedStops(instance: ProviderInstance): ProviderInstance {
   (instance as { adapter: ProviderInstance["adapter"] }).adapter = {
     ...adapter,
     onEvent: (listener) => adapter.onEvent((item) => listener(shown(item))),
+    sendTurn: (turn) => {
+      asked.delete(turn.threadId);
+      inFlight.add(turn.threadId);
+      return Promise.resolve(adapter.sendTurn(turn)).catch((error) => {
+        inFlight.delete(turn.threadId);
+        throw error;
+      });
+    },
     interruptTurn: (threadId, turnId) => {
-      asked.add(threadId);
+      if (running.has(threadId) || inFlight.has(threadId)) asked.add(threadId);
       return adapter.interruptTurn(threadId, turnId);
     },
     stopAll: () => {
       for (const threadId of running) asked.add(threadId);
+      for (const threadId of inFlight) asked.add(threadId);
       return adapter.stopAll();
     },
   };

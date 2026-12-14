@@ -246,6 +246,7 @@ export function CopyButton({ text, className }: { text: string; className?: stri
   const label = t(state === "copied" ? "chat.copyMessageDone" : state === "failed" ? "chat.copyMessageFailed" : "chat.copyMessage");
   return (
     <button
+      type="button"
       onClick={copy}
       aria-label={label}
       title={label}
@@ -255,7 +256,7 @@ export function CopyButton({ text, className }: { text: string; className?: stri
         className,
       )}
     >
-      {state === "copied" ? <Check {...ACTION_ICON} className="text-success" /> : state === "failed" ? <X {...ACTION_ICON} className="text-danger" /> : <Copy {...ACTION_ICON} />}
+      {state === "copied" ? <Check {...ACTION_ICON} aria-hidden="true" className="text-success" /> : state === "failed" ? <X {...ACTION_ICON} aria-hidden="true" className="text-danger" /> : <Copy {...ACTION_ICON} aria-hidden="true" />}
     </button>
   );
 }

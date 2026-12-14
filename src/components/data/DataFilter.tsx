@@ -1,3 +1,4 @@
+import { imeComposing } from "@/lib/send-key";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, CalendarDays, Check, Columns3, Hash, ListFilter, Search, ToggleLeft, Type } from "lucide-react";
 import type { DataColumn } from "../../../shared/data-surface";
@@ -22,7 +23,7 @@ export function DataFilter({ columns, value, onChange }: { columns: DataColumn[]
   useEffect(() => { if (open) input.current?.focus(); }, [open, choosing]);
   const choose = (column?: string) => { onChange({ ...value, column }); setChoosing(false); };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (imeComposing(event.nativeEvent)) return;
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus();
     } else if (choosing && (event.key === "ArrowDown" || event.key === "ArrowUp")) {

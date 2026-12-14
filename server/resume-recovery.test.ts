@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   classifyResumeFailure,
+  cursorsAfterRewind,
   mayReplay,
   recoveryPromptFor,
   type ResumeAttemptState,
@@ -72,5 +73,15 @@ describe("recoveryPromptFor", () => {
   it("carries the current message exactly once", () => {
     const out = recoveryPromptFor({ recoveryText: replay, currentText: "what now?", failure: "before-accept" });
     expect(out.text.match(/what now\?/g)).toHaveLength(1);
+  });
+});
+
+describe("cursorsAfterRewind", () => {
+  it("drops stale pre-rewind cursors while keeping cursors written during dispatch", () => {
+    const before = { claude: "old-claude", codex: { sessionId: "old-codex" } };
+    const live = { claude: "new-claude", codex: { sessionId: "old-codex" }, grok: "new-grok" };
+    expect(cursorsAfterRewind(before, live)).toEqual({ claude: "new-claude", grok: "new-grok" });
+    expect(cursorsAfterRewind(before, before)).toEqual({});
+    expect(cursorsAfterRewind(undefined, { claude: "fresh" })).toEqual({ claude: "fresh" });
   });
 });

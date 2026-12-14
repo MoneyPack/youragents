@@ -293,7 +293,7 @@ function RoomTextMessage({
           )}
         </div>
         {!tabled && botActions}
-        <span className="self-end pb-1 text-[11px] tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+        <span className="self-end pb-1 text-[11px] tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           {formatTime(m.at)}
         </span>
       </div>
@@ -742,7 +742,7 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
                     <div className="text-[13px] font-semibold text-ink">{t("room.behavior.chooseLead")}</div>
                     <div className="mt-0.5 text-[12px] text-ink-secondary">{t("room.behavior.chooseLeadDetail")}</div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto p-1.5">
+                  <div className="max-h-48 overflow-y-auto overscroll-y-contain p-1.5">
                     {members.map((member) => {
                       const selected = member.id === leadId;
                       return (
@@ -1193,8 +1193,8 @@ export function GroupView({ group }: { group: Group }) {
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
 
-      {!following && (
-        <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height }} />
+      {!setupPending && !following && (
+        <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height + 8 }} />
       )}
 
       <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">

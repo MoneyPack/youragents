@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { Pencil } from "lucide-react";
 
 import { nextRename } from "@/lib/rename";
+import { imeComposing } from "@/lib/send-key";
 import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 
@@ -12,6 +13,7 @@ export function RenameTitle({
   onEditingChange,
   onActivate,
   showEditButton = false,
+  interactiveLabel = true,
   editRequest = 0,
   title,
   className,
@@ -23,6 +25,7 @@ export function RenameTitle({
   onEditingChange?: (editing: boolean) => void;
   onActivate?: () => void;
   showEditButton?: boolean;
+  interactiveLabel?: boolean;
   editRequest?: number;
   title?: string;
   className?: string;
@@ -32,12 +35,16 @@ export function RenameTitle({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const handledRequest = useRef(editRequest);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
 
   const setMode = (next: boolean) => {
+    if (next) {
+      restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     setEditing(next);
     onEditingChange?.(next);
   };
@@ -50,11 +57,15 @@ export function RenameTitle({
     setMode(true);
   }, [editRequest]);
 
-  const finish = (save: boolean) => {
+  const finish = (save: boolean, restoreFocus = false) => {
     const next = save ? nextRename(value, draft) : null;
     setMode(false);
     if (next) onCommit(next);
     else setDraft(value);
+    if (restoreFocus) {
+      const target = restoreFocusRef.current;
+      queueMicrotask(() => target?.focus());
+    }
   };
 
   if (editing) {
@@ -69,15 +80,16 @@ export function RenameTitle({
         onBlur={() => finish(true)}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          if (imeComposing(event.nativeEvent)) return;
+          if (event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
-            finish(true);
+            finish(true, true);
           }
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            finish(false);
+            finish(false, true);
           }
         }}
         className={cn("min-w-0 bg-transparent text-ink focus:outline-none", inputClassName)}
@@ -115,8 +127,20 @@ export function RenameTitle({
           title={t("rename.agent")}
           className={cn("flex size-10 shrink-0 items-center justify-center rounded text-ink-secondary opacity-70 hover:bg-raised hover:text-ink hover:opacity-100", editButtonClassName)}
         >
-          <Pencil size={12} />
+          <Pencil size={12} aria-hidden="true" />
         </button>
+      </span>
+    );
+  }
+
+  if (!interactiveLabel) {
+    return (
+      <span
+        className={cn("cursor-text", className)}
+        title={title ?? t("rename.doubleClick")}
+        onDoubleClick={startRename}
+      >
+        {value}
       </span>
     );
   }
@@ -130,6 +154,7 @@ export function RenameTitle({
       aria-label={t("rename.named", { name: value })}
       onDoubleClick={startRename}
       onKeyDown={(event) => {
+        if (imeComposing(event.nativeEvent)) return;
         if (event.key === "Enter" || event.key === " ") {
           startRename(event);
         }

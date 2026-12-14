@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { setEmailGateDone, track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { chiefStepFits, myDefaultBot, setChiefStepOpen, useViewerEmail } from "@/lib/default-bot";
-import { beatsFor, completionPatch, firstRunPatch, markWelcomeFinished, resumeBeat, showWelcome, type BeatId } from "@/lib/onboarding";
+import { beatsFor, completionPatch, firstRunPatch, markWelcomeFinished, reducedMotion, resumeBeat, showWelcome, type BeatId } from "@/lib/onboarding";
 import { clearWelcomeDraft, readWelcomeDraft, saveWelcomeDraft } from "@/lib/welcome-draft";
 import { api, useStore } from "@/state/store";
 import { ChiefIntro } from "./ChiefIntro";
@@ -112,6 +112,10 @@ export function WelcomeFlow({
     if (finishing.current || leaving.current) return;
     if (!toChief) return void finish("completed", null);
     leaving.current = true;
+    if (reducedMotion()) {
+      setBeat("chief");
+      return;
+    }
     root.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: LEAVE_MS, easing: "ease-in", fill: "forwards" });
     setTimeout(() => {
       root.current?.getAnimations().forEach((animation) => animation.cancel());
@@ -129,7 +133,9 @@ export function WelcomeFlow({
   const fadeScrim = useCallback(() => {
     if (!root.current) return;
     root.current.style.pointerEvents = "none";
-    root.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: "forwards" });
+    if (!reducedMotion()) {
+      root.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: "forwards" });
+    }
   }, []);
 
   useEffect(() => {
