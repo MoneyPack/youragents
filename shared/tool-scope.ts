@@ -1,4 +1,5 @@
 import { agentsCallIdentities } from "./agents-tool-names.ts";
+import { hasControlChars } from "./control-chars.ts";
 
 export type ToolScope = {
   allow?: string[];
@@ -13,19 +14,17 @@ type ParsedToolScope = { ok: true; scope: ToolScope | undefined } | { ok: false;
 
 const SERVER_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // Selectors must never contain protocol control characters.
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTER = /[\x00-\x1f\x7f]/;
 const MAX_SELECTORS = 256;
 const MAX_SELECTOR_LENGTH = 1024;
 
 function validName(name: unknown): name is string {
   return typeof name === "string" && name.trim().length > 0
-    && name.length <= MAX_SELECTOR_LENGTH && !CONTROL_CHARACTER.test(name)
+    && name.length <= MAX_SELECTOR_LENGTH && !hasControlChars(name)
     && !name.includes("*");
 }
 
 function selectorIdentity(selector: string): ToolIdentity | undefined {
-  if (selector.length > MAX_SELECTOR_LENGTH || CONTROL_CHARACTER.test(selector)) return;
+  if (selector.length > MAX_SELECTOR_LENGTH || hasControlChars(selector)) return;
   if (selector.startsWith("native:")) {
     const name = selector.slice(7);
     if (name === "*" || validName(name)) return { kind: "native", name };

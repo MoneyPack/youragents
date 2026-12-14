@@ -26,16 +26,38 @@ type TerminalInput = Readable & {
 type TerminalOutput = Writable & { isTTY?: boolean; columns?: number; rows?: number };
 type PromptContext = { input: TerminalInput; output: TerminalOutput; signal: AbortSignal };
 
+function stripOscSequences(value: string): string {
+  if (!value.includes("\u001b]") && !value.includes("\u009d")) return value;
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    const code = value.charCodeAt(i);
+    if (code !== 0x9d && !(code === 0x1b && value.charCodeAt(i + 1) === 0x5d)) {
+      out += value[i];
+      i += 1;
+      continue;
+    }
+    i += code === 0x9d ? 1 : 2;
+    while (i < value.length) {
+      const ch = value.charCodeAt(i);
+      if (ch === 0x07 || ch === 0x9c) { i += 1; break; }
+      if (ch === 0x1b) {
+        if (value.charCodeAt(i + 1) === 0x5c) i += 2;
+        break;
+      }
+      i += 1;
+    }
+  }
+  return out;
+}
+
 function displayText(value: string, multiline = false): string {
   // stripVTControlCharacters misses OSC 8 hyperlinks whose URI carries RFC 3986 characters like ( ) +, leaving the URI and
   // BEL as text (nodejs/node#64313), so whole OSC sequences (ESC ] or the lone C1 byte) are stripped first.
-  // eslint-disable-next-line no-control-regex
-  const withoutOsc = value.replace(/(?:\u001b\]|\u009d)[^\u0007\u001b\u009c]*(?:\u0007|\u001b\\|\u009c)?/g, "");
-  const plain = stripVTControlCharacters(withoutOsc);
+  const plain = stripVTControlCharacters(stripOscSequences(value));
   // Provider labels must not issue terminal control commands. stripVTControlCharacters treats a trailing BEL differently
   // across Node versions, so glyph-less controls are removed outright (padding them would counterfeit whitespace).
-  // eslint-disable-next-line no-control-regex
-  const withoutControls = plain.replace(/[\u0000-\u001f\u007f-\u009f]/g, (character) => {
+  const withoutControls = plain.replace(/\p{Cc}/gu, (character) => {
     if (character === "\n") return multiline ? "\n" : " ";
     if (character === "\t" || character === "\r") return " ";
     return "";

@@ -2,10 +2,10 @@
 // append-only (O_APPEND, never through a symlink); a full file rotates to `<file>.1`.
 import fs from "node:fs";
 import path from "node:path";
+import { replaceControlRuns } from "./safe-text.mjs";
 
 const KEEP = 500;
-// oxlint-disable-next-line no-control-regex
-const clean = (value, max) => typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, max) : undefined;
+const clean = (value, max) => typeof value === "string" ? replaceControlRuns(value, " ").slice(0, max) : undefined;
 
 /** Folder names come from this computer, never from the server. */
 export function describeSharedOperation(grant, operation) {

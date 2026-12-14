@@ -17,8 +17,7 @@ export type SignInPlace = Surface;
 export function normalizeSignInSite(raw: unknown): { url: string; site: string } | null {
   if (typeof raw !== "string") return null;
   const text = raw.trim();
-  // eslint-disable-next-line no-control-regex -- Reject control characters and spaces before URL parsing normalizes them.
-  if (!text || text.length > 2048 || /[\u0000- \u007f\\]/u.test(text)) return null;
+  if (!text || text.length > 2048 || /[\p{Cc} \\]/u.test(text)) return null;
   let url: URL;
   try {
     url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);

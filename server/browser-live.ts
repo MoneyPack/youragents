@@ -212,8 +212,7 @@ export function parseBrowserLiveAction(value: unknown): Action {
   if (body.type === "back" || body.type === "forward" || body.type === "reload") return { type: "command", args: [body.type] };
   if (body.type === "navigate" || body.type === "tab-new") {
     if (body.type === "tab-new" && body.url === undefined) return { type: "command", args: ["tab", "new"] };
-    // eslint-disable-next-line no-control-regex -- Reject control characters before URL parsing normalizes them.
-    if (!text(body.url, 8192) || !body.url || /[\u0000-\u0020\u007f\\]/u.test(body.url)) throw invalid();
+    if (!text(body.url, 8192) || !body.url || /[\p{Cc} \\]/u.test(body.url)) throw invalid();
     let url: URL;
     try { url = new URL(body.url); } catch { throw invalid(); }
     if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) throw invalid();

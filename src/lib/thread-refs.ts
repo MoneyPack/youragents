@@ -115,8 +115,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_LIMIT = 256;
 
 const plainId = (value: string): string | null => {
-  // oxlint-disable-next-line no-control-regex -- a thread id never carries control characters
-  if (!value || value.length > ID_LIMIT || /[\u0000-\u001f]/.test(value)) return null;
+  if (!value || value.length > ID_LIMIT || /\p{Cc}/u.test(value)) return null;
   return value;
 };
 

@@ -7,7 +7,7 @@ import { personKey } from "../person-key.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import type { json } from "../harness/http.ts";
+import { isJsonRequest, type json } from "../harness/http.ts";
 import { sessionMember } from "./team-phone.ts";
 
 type ListedMcpServer = { name: string; enabled: boolean; bot?: string; offFor?: readonly string[] };
@@ -117,7 +117,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
           return json(res, 200, { ok: true });
         }
         if (action === "sign-in" && method === "POST" && flowId) {
-          if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+          if (!isJsonRequest(req)) {
             return json(res, 415, { error: "content-type must be application/json" });
           }
           const body = await readBody(req, 20_480);
@@ -148,7 +148,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     }
 
     if (method === "POST" && path === "/api/mcp/servers") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const body = await readBody(req);
@@ -160,7 +160,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
 
     // The {"mcpServers": {...}} block other agent tools write; imported servers stay disabled until enabled.
     if (method === "POST" && path === "/api/mcp/servers/import") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       return answer(res, json, await config.addMany(async () => {
@@ -177,7 +177,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
 
     const mcpServerRoute = /^\/api\/mcp\/servers\/([a-z][a-z0-9_-]{0,31})$/.exec(path);
     if (mcpServerRoute && ["PUT", "PATCH", "DELETE"].includes(method)) {
-      if (method !== "DELETE" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (method !== "DELETE" && !isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const name = mcpServerRoute[1]!;

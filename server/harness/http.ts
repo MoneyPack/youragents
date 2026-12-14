@@ -26,6 +26,12 @@ export function onParsedBody(req: IncomingMessage, check: (body: unknown) => { s
   bodyChecks.set(req, previous ? (body) => previous(body) ?? check(body) : check);
 }
 
+export function isJsonRequest(req: IncomingMessage): boolean {
+  const raw = req.headers["content-type"];
+  const header = Array.isArray(raw) ? raw[0] ?? "" : raw ?? "";
+  return header.split(";", 1)[0]!.trim().toLowerCase() === "application/json";
+}
+
 export function json(res: ServerResponse, status: number, body: unknown) {
   const hook = jsonHooks.get(res);
   const data = JSON.stringify(hook ? hook(body) : body);

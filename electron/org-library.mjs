@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { hasControlCharsExceptNewline, isSafeText as safeText } from "./safe-text.mjs";
 
 export const LIBRARY_CATALOG_MAX_BYTES = 256 * 1024;
 export const LIBRARY_BLOB_MAX_BYTES = 4 * 1024 * 1024;
@@ -22,10 +23,7 @@ const STATES = new Set(["installed", "failed", "removed", "withdrawn"]);
 const REASONS = new Set(["blob_unavailable", "invalid_package", "import_failed", "newer_app_required", "connection_refused_by_policy", "removed_locally", "withdrawn_by_publisher"]);
 export const LIBRARY_STATE_MESSAGE = "youragents:managed-library-state";
 
-// oxlint-disable-next-line no-control-regex
-const safeText = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
-// oxlint-disable-next-line no-control-regex
-const notesText = value => typeof value === "string" && value.length <= NOTES_MAX && !/[\x00-\x09\x0b-\x1f\x7f]/.test(value);
+const notesText = value => typeof value === "string" && value.length <= NOTES_MAX && !hasControlCharsExceptNewline(value);
 const matches = (pattern, value) => typeof value === "string" && pattern.test(value);
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);

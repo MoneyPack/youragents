@@ -51,7 +51,7 @@ export { isPureLeakedSystemHarnessMessage };
 export interface RoomRows {
   bots: readonly Bot[];
   groups: readonly Group[];
-  instances: readonly InstanceInfo[];
+  instances: InstanceInfo[];
   tts: ConfigStatus["tts"];
   localVoice: boolean;
   profileName?: string;

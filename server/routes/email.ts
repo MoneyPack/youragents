@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { EmailService } from "../email/service.ts";
 import { userError } from "../user-errors.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const body = z.object({
@@ -27,7 +28,7 @@ export function createEmailRoutes(deps: { service: EmailService }): RouteHandler
     if (path === "/api/email") return method === "GET" ? json(res, 200, service.status()) : json(res, 405, { error: "method not allowed" });
     if (path === "/api/email/accounts") {
       if (method !== "POST") return json(res, 405, { error: "method not allowed" });
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = body.safeParse(await readBody(req, 20_480));
       if (!parsed.success) return json(res, 400, userError("serverError.mailbox.addressAndPassword"));
       const answer = await service.connect(parsed.data);

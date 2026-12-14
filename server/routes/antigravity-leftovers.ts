@@ -2,6 +2,7 @@
 // The system temp folder is searched only when the person asks (other apps start the same runtime). Answers carry sizes and counts, never paths.
 import type { LeftoverRemoval, LeftoverScan } from "../drivers/antigravity-temp.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface AntigravityLeftoverRouteDeps {
@@ -24,7 +25,7 @@ export function createAntigravityLeftoverRoutes(deps: AntigravityLeftoverRouteDe
     if (deps.hosted) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
     if (removing) {
       // JSON-only, so a hostile page cannot send it as a simple request.
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       await readBody(req, 4096);

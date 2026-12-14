@@ -43,8 +43,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 // Control, bidi, zero-width and variation characters, the BOM and Unicode tags (text a model reads and a person never sees).
-// eslint-disable-next-line no-control-regex -- removing them is the point
-const UNSAFE = /[\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+const UNSAFE = /[\p{Cc}\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
 
 /** Held secrets are masked before cutting or collapsing, which could leave part of a password the scrubber no longer knows. */
 export function sanitizePageText(text: string, max: number): string {

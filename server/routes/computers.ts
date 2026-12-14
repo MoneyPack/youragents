@@ -28,6 +28,7 @@ import { vpsAliasesInPlay } from "../vps-hosts.ts";
 import type { BusyFlag, RemoteComputerProvider } from "./config.ts";
 import { createComputerFramesRoutes } from "./computer-frames.ts";
 import { createComputerUsageRoutes } from "./computer-usage.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 /** "Delete" and "Delete and recreate" keep the desktop's website sign-ins: its Firefox profile moves into the workspace first. */
@@ -116,7 +117,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       if (method === "GET" && action !== "control") {
         return json(res, 404, { error: "unknown team computer action" });
       }
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
       const body = await readBody(req);
       found = computerId ? teamComputers.get(computerId) : undefined;
       const assertCurrentOwner = () => {
@@ -206,7 +207,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/computers\/boxes\/([\w-]+)\/(sleep|delete)$/);
     if (m && method === "POST") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const body = await readBody(req);
@@ -245,7 +246,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/computers\/vps\/([\w-]+)\/remove$/);
     if (m && method === "POST") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const body = await readBody(req);
@@ -287,7 +288,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     m = path.match(/^\/api\/local-computer\/(pull|run|start|stop|remove)$/);
     if (m && method === "POST") {
       // JSON-only makes these non-simple requests: a hostile page cannot form-post them, and with no CORS the preflight stops them.
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const action = z.enum(["pull", "run", "start", "stop", "remove"]).parse(m[1]);
@@ -346,7 +347,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/(run|start|stop|remove)$/);
     if (m && method === "POST") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const bot = store.bot(m[1]);
@@ -423,7 +424,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     // sidecar gets the noVNC address (VNC password included); a directly paired phone gets only the lease-bound proxy.
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/join$/);
     if (m && method === "POST") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const bot = computerPreviewBot(m[1], url);

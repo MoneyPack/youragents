@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { HELD_SECRET_MASK } from "../shared/redact.ts";
+import { escapeRegExp } from "../shared/regexp.ts";
 import { LOGIN_FIELD_MAX, LOGIN_HOSTS_MAX, loginMatchesHost, loginSite, loginUsableBy, type LoginBots, type LoginPlace, type LoginSummary } from "../shared/logins.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { decryptBrowserState, encryptBrowserState } from "./browser-sites.ts";
@@ -291,10 +292,6 @@ export function secretForms(value: string): string[] {
     forms.add(new URLSearchParams([["", value]]).toString().slice(1));
   } catch {}
   return [...forms].filter((form) => form.length >= MIN_SECRET);
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 export class HeldSecrets {

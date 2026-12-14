@@ -74,8 +74,7 @@ const MAX_MODELS_PER_PROVIDER = 5_000;
 const MAX_DEPTH = 8;
 const PROVIDER_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const ENV_NAME = /^[A-Za-z0-9_]{1,128}$/;
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/u;
+const CONTROL = /\p{Cc}/u;
 const RELEASE_DATE = /^\d{4}-\d{2}(?:-\d{2})?$/;
 
 export function hasBrace(value: string): boolean {

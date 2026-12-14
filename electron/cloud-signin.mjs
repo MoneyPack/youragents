@@ -1,32 +1,32 @@
 // The email-code sign-in the phone apps use (youragents-cloud server/cloud-app-signin.ts), typed into the app: it ends in
 // the same omc_ device token as the browser approval. The attempt and the token stay in main; the page sees outcomes only.
+import { hasControlChars } from "./safe-text.mjs";
+
 export const SIGN_IN_START = "/api/cloud/app/sign-in/start";
 export const SIGN_IN_VERIFY = "/api/cloud/app/sign-in/verify";
 /** The Admin's code tries per email (Better Auth emailOTP `allowedAttempts`, server/auth.ts); the sixth answer is "expired". */
 export const SIGN_IN_TRIES = 5;
 const ATTEMPT = /^[A-Za-z0-9_-]{43}$/;
 const APP_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,39}$/;
-// oxlint-disable-next-line no-control-regex
-const CONTROL = /[\x00-\x1f\x7f]/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 /** An address the Admin's own check would take, lower-cased; anything else is no address. */
 export function cleanEmail(value) {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
-  return email.length <= 254 && !CONTROL.test(email) && EMAIL.test(email) ? email : null;
+  return email.length <= 254 && !hasControlChars(email) && EMAIL.test(email) ? email : null;
 }
 
 /** Eight digits, as typed or pasted with spaces or a dash; anything else is no code. */
 export function cleanCode(value) {
   if (typeof value !== "string" || value.length > 32) return null;
-  const digits = value.replace(/[\s-]/g, "");
+  const digits = value.replace(/[\s-]+/g, "");
   return /^\d{8}$/.test(digits) ? digits : null;
 }
 
 /** What the Admin needs to name this computer; the app's own version, or a neutral one it accepts. */
 export function signInIdentity({ deviceName, platform, appVersion }) {
-  if (typeof deviceName !== "string" || !deviceName.trim() || deviceName.length > 100 || CONTROL.test(deviceName)) return null;
+  if (typeof deviceName !== "string" || !deviceName.trim() || deviceName.length > 100 || hasControlChars(deviceName)) return null;
   if (!["darwin", "win32", "linux"].includes(platform)) return null;
   return { deviceName, platform, appVersion: typeof appVersion === "string" && APP_VERSION.test(appVersion) ? appVersion : "0.0.0" };
 }

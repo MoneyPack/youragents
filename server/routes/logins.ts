@@ -2,6 +2,7 @@
 import { LOGIN_FIELD_MAX, loginPlace, normalizeLoginHost, type LoginBots, type LoginSummary, type OnePasswordStatus } from "../../shared/logins.ts";
 import type { LoginPatch, NewLogin } from "../login-store.ts";
 import { parseTotpKey, type TotpKey } from "../totp.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface LoginRouteDeps {
@@ -68,10 +69,6 @@ function parseBots(value: unknown, exists: (id: string) => boolean): Parsed<Logi
   return { ok: true, value: [...new Set(value as string[])] };
 }
 
-function isJson(req: { headers: Record<string, string | string[] | undefined> }): boolean {
-  return String(req.headers["content-type"] ?? "").split(";", 1)[0]!.trim().toLowerCase() === "application/json";
-}
-
 export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
   return async ({ req, res, path, method, json, readBody }) => {
     if (path !== "/api/logins" && !path.startsWith("/api/logins/")) return PASS;
@@ -80,7 +77,7 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
       return json(res, 200, { logins: [...deps.list(), ...deps.onePassword.list()], onePassword: deps.onePassword.status() });
     }
     // JSON only, so a form posted from another local page cannot add or change one.
-    if (method !== "GET" && method !== "DELETE" && !isJson(req)) return json(res, 415, { error: "content-type must be application/json" });
+    if (method !== "GET" && method !== "DELETE" && !isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
     // 1Password's own paths, ahead of the /api/logins/:id pattern they would match.
     if (path === ONE_PASSWORD && method === "POST") {
       const body = await readBody(req, 16_384);

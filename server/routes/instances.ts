@@ -31,6 +31,7 @@ import { isLoopbackHost, isProxied } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface InstanceRouteDeps {
@@ -112,7 +113,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
 
     const instanceIconPatch = /^\/api\/instances\/([\w.-]+)\/icon$/.exec(path);
     if (method === "PATCH" && instanceIconPatch) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const parsed = providerIconPatchSchema.safeParse(await readBody(req, 192 * 1024));
@@ -137,7 +138,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
 
     if (method === "POST" && path === "/api/instances/chatgpt-accounts") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));
       if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters)." });
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
@@ -156,7 +157,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
 
     if (method === "POST" && path === "/api/instances/openai-compat") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = addEndpointSchema.safeParse(await readBody(req, 8192));
       if (!parsed.success) return json(res, 400, { error: "Enter a display name (up to 80 characters), a base URL and an API key." });
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
@@ -171,7 +172,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
 
     if (method === "POST" && path === "/api/instances/claude-endpoint") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const parsed = claudeEndpointSchema.safeParse(await readBody(req, 16384));
@@ -190,7 +191,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
 
     const endpointPatch = /^\/api\/instances\/([\w.-]+)\/claude-endpoint$/.exec(path);
     if (method === "PATCH" && endpointPatch) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const instanceId = endpointPatch[1];
@@ -216,7 +217,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
 
     if (method === "POST" && path === "/api/instances/claude-accounts") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const parsed = createClaudeAccountSchema.safeParse(await readBody(req, 8192));
@@ -240,7 +241,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
     const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
     if (method === "POST" && instanceAction) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const instanceId = instanceAction[1];
@@ -317,7 +318,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     // POST {cli, driver} → spawn `<cli> --version` with the PATH a turn would use.
     if (method === "POST" && path === "/api/cli-test") {
       // JSON-only: this executes a local binary, so a hostile page must not send it as a simple cross-origin request.
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const body = await readBody(req);
@@ -332,7 +333,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     // No command or path comes from the request: the registry supplies this instance's executable. JSON-only.
     const claudeUpdate = /^\/api\/instances\/([\w.-]+)\/claude-update$/.exec(path);
     if (method === "POST" && claudeUpdate) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       await readBody(req);
@@ -368,7 +369,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     const instancePatch = /^\/api\/instances\/([\w.-]+)$/.exec(path);
     if (method === "PATCH" && instancePatch) {
       // JSON-only, so a hostile page cannot send it as a simple request.
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const parsed = instanceSettingsSchema.safeParse(await readBody(req, 16384));

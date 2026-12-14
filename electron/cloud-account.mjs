@@ -4,6 +4,7 @@ import { CLOUD_ID, CLOUD_SWATCHES, cleanCloudListName, ORGANIZATION_BLOCKS, othe
 import { planTeam, teamPlan } from "./cloud-team-plan.mjs";
 import { cleanCode, cleanEmail, parseSignInStart, SIGN_IN_START, SIGN_IN_TRIES, SIGN_IN_VERIFY, signInIdentity, startFailure, verifyFailure } from "./cloud-signin.mjs";
 import nativeText from "./native-text.cjs";
+import { isSafeText as text } from "./safe-text.mjs";
 
 const { englishText } = nativeText;
 
@@ -78,8 +79,6 @@ export function cloudOrigin(value = CLOUD_ORIGIN, fixture = false) {
   return value;
 }
 export const createCloudAccountStore = createManagedDesktopStore;
-// oxlint-disable-next-line no-control-regex
-const text = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const timestamp = value => Number.isSafeInteger(value) && value > 0;
 /** Display only: the last verified plan, never an entitlement. */
 function planHint(value) {

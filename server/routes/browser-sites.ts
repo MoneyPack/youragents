@@ -1,6 +1,7 @@
 // GET ?profile=<id> or ?bot=<id>; POST /api/browser-sites/sign-out {profile | bot, site?} signs out of one site, or every site without `site`.
 // On a Team Cloud `threadId` names the conversation whose browser is meant (a member's, a group chat's); none is the team's.
 import type { BrowserSitesTarget, SignedInSites } from "../browser-sites.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type BrowserSitesRef = { profile: string } | { bot: string };
@@ -38,8 +39,7 @@ export function createBrowserSiteRoutes(deps: BrowserSitesRouteDeps): RouteHandl
     }
     if (path !== "/api/browser-sites/sign-out" || method !== "POST") return PASS;
     // JSON only, so a form posted from another local page cannot sign anyone out.
-    const mediaType = String(req.headers["content-type"] ?? "").split(";", 1)[0]!.trim().toLowerCase();
-    if (mediaType !== "application/json") return json(res, 415, { error: "content-type must be application/json" });
+    if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
     const body = await readBody(req, 4096);
     const which = body && typeof body === "object" ? ref(body) : null;
     if (!which) return json(res, 400, { error: "Name one browser profile or one bot." });

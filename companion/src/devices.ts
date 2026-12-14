@@ -79,8 +79,7 @@ function sameCredential(a: string, b: string): boolean {
 /** Untrusted display text from the phone. */
 export function cleanDeviceName(raw: unknown): string {
   const name = String(raw ?? "")
-    // oxlint-disable-next-line no-control-regex -- strips control characters from a display name
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\p{Cc}/gu, " ")
     .trim()
     .slice(0, 60);
   return name || "Companion";
