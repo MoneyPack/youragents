@@ -121,4 +121,9 @@ describe("repairMarkdownTables", () => {
     const text = "ship | hold";
     expect(repairMarkdownTables(text)).toBe(text);
   });
+
+  it("repairs tables whose delimiter cells use a single hyphen", () => {
+    const text = "| A | B | C |\n|-|-|\n| 1 | 2 | 3 |";
+    expect(lines(repairMarkdownTables(text))[1]).toBe("| - | - | --- |");
+  });
 });

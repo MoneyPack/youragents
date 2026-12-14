@@ -273,4 +273,26 @@ describe("sidebar tools layout preference", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("migrates legacy localdebar preference keys on read without losing saved values", () => {
+    const entries = new Map<string, string>([
+      ["youragents.localdebarDensity", "avatars"],
+      ["youragents.localdebarToolsLayout", "toolbar"],
+      ["youragents.localdebarWidth", "320"],
+      ["youragents.localdebarCollapsedSections.v1", '["sec-a"]'],
+    ]);
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value); },
+      removeItem: (key: string) => { entries.delete(key); },
+    };
+    expect(loadSidebarDensity(storage)).toBe("icons");
+    expect(loadSidebarToolsLayout(storage)).toBe("toolbar");
+    expect(loadSidebarWidth(storage)).toBe(320);
+    expect(loadCollapsedSections(storage)).toEqual(["sec-a"]);
+    expect(entries.get(SIDEBAR_DENSITY_KEY)).toBe("avatars");
+    expect(entries.has("youragents.localdebarDensity")).toBe(false);
+    expect(entries.get(SIDEBAR_TOOLS_LAYOUT_KEY)).toBe("toolbar");
+    expect(entries.has("youragents.localdebarToolsLayout")).toBe(false);
+  });
 });

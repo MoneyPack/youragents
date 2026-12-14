@@ -87,4 +87,20 @@ describe("Command palette with an input method", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "select", id: room.id });
     expect(dialog()).toBeNull();
   });
+
+  it("focuses the search input when opened and restores focus to the previous element on Escape", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open";
+    document.body.append(trigger);
+    trigger.focus();
+    try {
+      const input = open();
+      expect(document.activeElement).toBe(input);
+      press(input, "Escape");
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      trigger.remove();
+    }
+  });
 });

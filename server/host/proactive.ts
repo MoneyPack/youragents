@@ -76,7 +76,7 @@ export interface ProactiveDeps {
   hostTimeZone(): string | undefined;
   decide(row: Omit<DecisionRow, "at">): void;
   stale(event: RequestOpened): boolean;
-  release(threadId: string): void;
+  release(threadId: string, requestId?: string): void;
   /** A routine the server made for the owner is the owner's, as one they made here. */
   owned(routine: Routine): void;
   /** The decision and extraction models: with them on, they sort the inbox on any engine. */

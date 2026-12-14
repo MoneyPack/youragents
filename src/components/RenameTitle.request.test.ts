@@ -50,3 +50,28 @@ it("stays put when the rename request moves on to another bot, and only the bot 
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("restores focus to the remounted trigger after exiting rename via Escape or Enter", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(RenameTitle, { value: "Scout", onCommit: vi.fn() }));
+  });
+  const label = host.querySelector<HTMLElement>('[role="button"]')!;
+  label.focus();
+  await act(async () => {
+    label.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const input = host.querySelector<HTMLInputElement>("input")!;
+  expect(input).not.toBeNull();
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  const remounted = host.querySelector<HTMLElement>('[role="button"]')!;
+  expect(remounted).not.toBeNull();
+  expect(document.activeElement).toBe(remounted);
+  await act(async () => root.unmount());
+  host.remove();
+});
