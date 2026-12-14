@@ -1,7 +1,8 @@
 import { t } from "@/lib/i18n";
-import type { InstalledPackageMetadata } from "../../shared/wire";
 import type { PackageDocument } from "../../shared/package-format";
 import { teamImportPreview, type PendingTeamImport } from "./team-import";
+export { packageProvenance, type OrgLibraryInstall } from "./org-provenance";
+import type { OrgLibraryInstall } from "./org-provenance";
 
 export interface OrgLibraryPackage {
   packageId: string;
@@ -16,15 +17,6 @@ export interface OrgLibraryPackage {
   scanFindings: number;
   blob: "ready" | "unavailable" | "unsupported";
   installed: { installId: string; release: string; status: "installed" | "withdrawn" | "removed" } | null;
-}
-
-export interface OrgLibraryInstall {
-  installId: string;
-  packageId: string;
-  name: string;
-  release: string;
-  status: "installed" | "withdrawn" | "removed";
-  publisher: string;
 }
 
 export interface OrgLibraryListing {
@@ -79,21 +71,6 @@ export function orgContentsLine(contents: OrgLibraryPackage["contents"]): string
   if (contents.routines) parts.push(t("orgLibrary.routines", { count: contents.routines }));
   if (contents.connections) parts.push(t("orgLibrary.connections", { count: contents.connections }));
   return parts.join(" · ");
-}
-
-export function packageProvenance(
-  stamp: InstalledPackageMetadata | undefined,
-  installs: readonly OrgLibraryInstall[] = [],
-): { line: string; withdrawn: string | null } | null {
-  if (stamp?.source !== "org") return null;
-  const publisher = stamp.publisher?.name ?? "";
-  const install = installs.find((candidate) => candidate.installId === stamp.installId);
-  return {
-    line: publisher
-      ? t("orgLibrary.provenance", { name: stamp.name, release: stamp.release, publisher })
-      : t("orgLibrary.provenanceFile", { name: stamp.name, release: stamp.release }),
-    withdrawn: install?.status === "withdrawn" ? t("orgLibrary.withdrawn", { name: install.publisher || publisher }) : null,
-  };
 }
 
 export function orgPackagePreview(document: PackageDocument): PendingTeamImport {

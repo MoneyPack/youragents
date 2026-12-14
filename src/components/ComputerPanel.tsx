@@ -2,7 +2,7 @@ import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { viewerTargetId } from "../../shared/desktop-viewer";
 import { Switch } from "./SettingsPrimitives";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
 import { CalendarClock, ChevronRight, Columns2, Box, Check, Cloud, Sparkles, Globe, Hand, Loader2, Maximize2, Monitor, Moon, Power, Settings, X } from "lucide-react";
@@ -25,9 +25,9 @@ import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
 import { BrowserPanel } from "./BrowserPanel";
 import { usePanelPage, type PanelPage } from "@/lib/page-open";
-const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ default: module.DataPanel })));
-const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
-const LiveDesktop = lazy(loadLiveDesktop);
+import { lazyScreen } from "./lazy-screens";
+const DataPanel = lazyScreen("DataPanel", () => import("./data/DataPanel").then((module) => module.DataPanel));
+const LiveDesktop = lazyScreen("LiveDesktop", () => import("./LiveDesktop").then((module) => module.LiveDesktop));
 import { browserAvailable, browserUnavailableReason, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { parseComputerHelp, transitionComputerControlLease, type ComputerControlAction } from "@/lib/computer-control";
 import { openProviderDesktop, useComputerTakeover } from "./computer-takeover";
@@ -648,7 +648,7 @@ export function ComputerPanel({
     viewerClose: liveTarget?.startsWith("vps/") ? threadPath("computer/viewer-close") : null,
   });
   const liveHere = takeover.here && Boolean(liveTarget);
-  useEffect(() => { if (liveTarget) void loadLiveDesktop(); }, [liveTarget]);
+  useEffect(() => { if (liveTarget) void LiveDesktop.preload(); }, [liveTarget]);
 
   const pageVisible = usePageVisible();
   const lastLiveAt = useRef(0);

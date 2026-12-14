@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type Dispatch, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, Clock, Clock3, FolderInput, Link2, Link2Off, Loader2, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Trash2 } from "lucide-react";
 import type { Action, AppState, BotProject, Task } from "@/state/store";
@@ -162,18 +162,37 @@ export function useRevealedThreadRow(reveal: AppState["revealThread"], currentTh
   }, [reveal, currentThreadId]);
 }
 
+let relativeClockNow = Date.now();
+const relativeClockListeners = new Set<() => void>();
+let relativeClockTimer: number | null = null;
+
+function tickRelativeClock() {
+  if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+  relativeClockNow = Date.now();
+  for (const listener of relativeClockListeners) listener();
+}
+
+function subscribeRelativeClock(listener: () => void): () => void {
+  relativeClockListeners.add(listener);
+  if (relativeClockListeners.size === 1 && typeof window !== "undefined") {
+    relativeClockNow = Date.now();
+    relativeClockTimer = window.setInterval(tickRelativeClock, 30_000);
+    document.addEventListener("visibilitychange", tickRelativeClock);
+  }
+  return () => {
+    relativeClockListeners.delete(listener);
+    if (relativeClockListeners.size === 0 && relativeClockTimer !== null && typeof window !== "undefined") {
+      window.clearInterval(relativeClockTimer);
+      relativeClockTimer = null;
+      document.removeEventListener("visibilitychange", tickRelativeClock);
+    }
+  };
+}
+
+const getRelativeClockNow = () => relativeClockNow;
+
 export function useRelativeNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const sync = () => { if (document.visibilityState === "visible") setNow(Date.now()); };
-    const timer = window.setInterval(sync, 30_000);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-  return now;
+  return useSyncExternalStore(subscribeRelativeClock, getRelativeClockNow, getRelativeClockNow);
 }
 const attentionRank = (task: ThreadRowTask, activeId: string): number => {
   if (task.activity === "waiting-on-you") return 0;

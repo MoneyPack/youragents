@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseTableFile, tableCsv, tableDelimiter, tableRowOrder } from "./table-data";
+import { tableCsv, tableDelimiter, tableRowOrder } from "./table-data";
+import { parseTableFile } from "./table-parse";
 
 describe("table data", () => {
   it("parses quoted CSV, embedded newlines, escaped quotes, BOM, CRLF and leading zeroes", () => {
