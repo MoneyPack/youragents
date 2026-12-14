@@ -73,7 +73,7 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
 export interface AppPages {
   /** The direct conversation's bot; null for a room or a conversation that is gone. */
   botOf(threadId: string): { id: string } | null;
-  page(threadId: string, messageId: string, rev?: number): PublishablePage;
+  page(threadId: string, messageId: string, rev?: number): PublishablePage | Promise<PublishablePage>;
   /** The link the page's card already shows, so publishing again updates it. */
   published(threadId: string, messageId: string): string | null;
   /** The card gains the link: its message id, or null when the page is gone. */
@@ -99,7 +99,7 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     if (!bot) return void json(res, 404, userError("serverError.page.roomOrClosed"));
     const body = appPublishBody.safeParse(await readBody(req, 4_096) ?? {});
     if (!body.success) return void json(res, 400, { error: "Publish takes an optional rev, the version to publish." });
-    const built = apps.page(threadId, messageId, body.data.rev);
+    const built = await apps.page(threadId, messageId, body.data.rev);
     if (!built.ok) return void json(res, built.status, refusalBody(built));
     const pageId = apps.published(threadId, messageId);
     const outcome = await publisher.publishFiles({

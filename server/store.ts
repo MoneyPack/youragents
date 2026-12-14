@@ -265,13 +265,15 @@ export function roomResponders<T extends { id: string; name: string; hidden?: bo
   return [];
 }
 
-export function pruneRoomHolds(group: Pick<GroupRecord, "memberIds" | "holds" | "heldMessages">): void {
+export function pruneRoomHolds(group: Pick<GroupRecord, "memberIds" | "holds" | "heldMessages">): boolean {
+  let pruned = false;
   for (const key of ["holds", "heldMessages"] as const) {
     const map = group[key];
     if (!map) continue;
     const kept = Object.fromEntries(Object.entries(map).filter(([botId]) => group.memberIds.includes(botId)));
-    if (Object.keys(kept).length !== Object.keys(map).length) (group as Record<typeof key, unknown>)[key] = kept;
+    if (Object.keys(kept).length !== Object.keys(map).length) { (group as Record<typeof key, unknown>)[key] = kept; pruned = true; }
   }
+  return pruned;
 }
 
 export class Store {
@@ -454,7 +456,7 @@ export class Store {
       );
       if (!taskProviderGrants.length) continue;
       const migrated = [...new Set([...(b.alwaysAllow ?? []), ...taskProviderGrants])].slice(0, 200);
-      if (JSON.stringify(migrated) === JSON.stringify(b.alwaysAllow ?? [])) continue;
+      if (isDeepStrictEqual(migrated, b.alwaysAllow ?? [])) continue;
       b.alwaysAllow = migrated;
       botsMigrated = true;
     }
@@ -467,13 +469,9 @@ export class Store {
         groupsMigrated = true;
       }
       const normalized = normalizeGroupDefaultResponder(g.defaultResponder, g.memberIds, Boolean(g.dm));
-      if (JSON.stringify(normalized) !== JSON.stringify(g.defaultResponder)) groupsMigrated = true;
+      if (!isDeepStrictEqual(normalized, g.defaultResponder)) groupsMigrated = true;
       g.defaultResponder = normalized;
-      if (g.holds !== undefined || g.heldMessages !== undefined) {
-        const before = JSON.stringify([g.holds, g.heldMessages]);
-        pruneRoomHolds(g);
-        if (JSON.stringify([g.holds, g.heldMessages]) !== before) groupsMigrated = true;
-      }
+      if ((g.holds !== undefined || g.heldMessages !== undefined) && pruneRoomHolds(g)) groupsMigrated = true;
       if (g.dm) {
         if (g.tasks !== undefined) {
           delete g.tasks;
@@ -1840,7 +1838,7 @@ export class Store {
 
   setHandedMessages(botId: string, threadId: string, instanceId: string, state: HandedState) {
     const task = this.taskByThread(botId, threadId);
-    if (!task || JSON.stringify(task.handedMessages?.[instanceId]) === JSON.stringify(state)) return;
+    if (!task || isDeepStrictEqual(task.handedMessages?.[instanceId], state)) return;
     const live = Object.entries(task.handedMessages ?? {})
       .filter(([id, record]) => id !== instanceId && record.session !== undefined && record.session === task.resumeCursors[id]);
     task.handedMessages = { ...Object.fromEntries(live), [instanceId]: state };
@@ -2159,7 +2157,7 @@ export class Store {
     const mode = approvalModeFor({ ...bot, approvalGrant: undefined });
     const alwaysAllow = structuredClone(bot.alwaysAllow ?? []);
     const autoApprove = mode === "auto";
-    const sameAllow = JSON.stringify(task.alwaysAllow ?? []) === JSON.stringify(alwaysAllow);
+    const sameAllow = isDeepStrictEqual(task.alwaysAllow ?? [], alwaysAllow);
     if (task.approvalMode === mode && task.autoApprove === autoApprove && sameAllow) return task;
     return this.patchTask(botId, threadId, { approvalMode: mode, autoApprove, alwaysAllow });
   }

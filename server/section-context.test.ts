@@ -83,4 +83,19 @@ describe("section context", () => {
     expect(readSections()).toEqual(["Other"]);
     expect(readSectionContext("Other")?.text).toBe("Keep this");
   });
+
+  it("caches settled files without leaking mutable references and refreshes after writes", async () => {
+    const { utimesSync } = await import("node:fs");
+    writeSectionContext("Ops", "Original", 10);
+    const past = new Date(Date.now() - 10_000);
+    utimesSync(SECTION_CONTEXTS_FILE, past, past);
+
+    const sections = readSections();
+    sections.push("Mutated");
+    expect(readSections()).toEqual(["Ops"]);
+    expect(readSectionContext("Ops")).toEqual({ text: "Original", updatedAt: 10 });
+
+    writeSectionContext("Ops", "Updated", 20);
+    expect(readSectionContext("Ops")).toEqual({ text: "Updated", updatedAt: 20 });
+  });
 });

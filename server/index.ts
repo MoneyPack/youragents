@@ -4545,10 +4545,10 @@ store.onChange((change) => {
       broadcast({ kind: "thread", threadId: change.threadId, activeLeafId: change.activeLeafId });
       break;
     case "thread.deleted":
-      directRequestOwners.delete(change.threadId);
-      stoppedTurns.delete(change.threadId);
-      turnStops.forget(change.threadId);
-      repeats.settle(change.threadId);
+      directRequestOwners.delete(change.threadId); stoppedTurns.delete(change.threadId);
+      turnStops.forget(change.threadId); repeats.settle(change.threadId); refusedHandoffs.forgetThread(change.threadId);
+      sessionModelByThread.delete(change.threadId); nativeReviewNoticed.delete(change.threadId); settledScreenHashes.delete(change.threadId); turnTriggers.delete(change.threadId);
+      for (const key of toolMessageByItem.keys()) if (key.startsWith(`${change.threadId}:`)) toolMessageByItem.delete(key);
       routines?.forgetRoutineRequestReceiptsForThread(change.threadId);
       // A deleted destination must not strand an approval: keep each run's snapshot.
       for (const run of routines?.listRuns() ?? []) {
@@ -4580,7 +4580,7 @@ store.onChange((change) => {
       break;
     }
     case "group.deleted":
-      sentThreads.delete(change.groupId);
+      sentThreads.delete(change.groupId); roomPostBudgets.delete(change.groupId);
       broadcast({ kind: "group.deleted", groupId: change.groupId });
       break;
   }
@@ -14753,7 +14753,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
       const run = routines!.runNow(routineMatch[1]);
-      if (run && (CLOUD_HOME ? cloudOwnerSession(auth) : ownerOrAdmin(auth))) ownerStartedRoutineRuns.add(run.id);
+      if (run && (CLOUD_HOME ? cloudOwnerSession(auth) : ownerOrAdmin(auth))) { if (ownerStartedRoutineRuns.size >= 2_000) ownerStartedRoutineRuns.delete(ownerStartedRoutineRuns.values().next().value!); ownerStartedRoutineRuns.add(run.id); }
       return run ? json(res, 201, { run }) : json(res, 404, { error: "no such routine" });
     }
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);
@@ -14784,7 +14784,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     if (routineMatch && method === "DELETE") {
       const removed = routines!.remove(routineMatch[1]);
-      if (removed) (cloudRoutineAuthors ?? phones.routineAuthors)?.remove(routineMatch[1]);
+      if (removed) { (cloudRoutineAuthors ?? phones.routineAuthors)?.remove(routineMatch[1]); refusedHandoffs.forgetRoutine(routineMatch[1]); }
       return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such routine" });
     }
     if (path === "/api/routine-runs/seen-all" && method === "POST") {
