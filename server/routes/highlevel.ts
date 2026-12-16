@@ -3,6 +3,7 @@
 import { HighLevelError } from "../highlevel/client.ts";
 import { HighLevelRelayError } from "../highlevel/relay.ts";
 import type { HighLevelService } from "../highlevel/service.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface HighLevelRouteDeps {
@@ -39,7 +40,7 @@ export function createHighLevelRoutes(deps: HighLevelRouteDeps): RouteHandler {
       }
       if (path === "/api/highlevel/token") {
         if (method !== "POST") return json(res, 405, { error: "method not allowed" });
-        if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        if (!isJsonRequest(req)) {
           return json(res, 415, { error: "content-type must be application/json" });
         }
         const body = await readBody(req, 20_480);

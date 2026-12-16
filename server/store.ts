@@ -8,9 +8,8 @@ import { reorderStable } from "../shared/bot-order.ts";
 import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts";
 import { ensureSections, readSections, changeEmptySection } from "./section-context.ts";
 import type { TeamComputers } from "./team-computers.ts";
-import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts";
+import { removeBotFolder, soulHash, writeSoulMirror } from "./bot-folder.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
-import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
@@ -21,13 +20,11 @@ import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
 import { rotationColor } from "./bot-look.ts";
 import { redactBotAuthored } from "./message-redaction.ts";
-import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
-import { approvalModeFor, isApprovalMode, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
+import { approvalModeFor, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts"; import { resolveMentions } from "../shared/room-mentions.ts";
 import type { HandedState } from "./delta-context.ts";
 import type { AgentPart, PartPair, RoomPart } from "./package-parts.ts";
 import type {
@@ -41,7 +38,36 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
-import { activeTaskMirror, persistedPin, replaceRecordInPlace, taskCountsAsBotUnread } from "./store-helpers.ts";
+import {
+  activeTaskMirror,
+  isProjectEmoji,
+  mentionedBots,
+  mirrorActiveGroupTask,
+  normalizeGroupDefaultResponder,
+  persistedPin,
+  pruneRoomHolds,
+  replaceRecordInPlace,
+  roomResponders,
+  taskCountsAsBotUnread,
+  threadTitleFrom,
+  titleFromLlm,
+  titleFromMessage,
+  UNTITLED_TASK,
+  UNTITLED_THREAD,
+} from "./store-helpers.ts";
+import { migrateLoadedBots, migrateLoadedGroups } from "./store-migrations.ts";
+export {
+  isProjectEmoji,
+  mentionedBots,
+  normalizeGroupDefaultResponder,
+  pruneRoomHolds,
+  roomResponders,
+  threadTitleFrom,
+  titleFromLlm,
+  titleFromMessage,
+  UNTITLED_TASK,
+  UNTITLED_THREAD,
+};
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
   SecretRequestCardData, Surface, TaskClosedBy, TaskOpenedBy, TaskUsage,
@@ -63,12 +89,6 @@ export type GroupWirePrivateKeys = "installedPackage";
 export type GroupWireProjection = Omit<GroupRecord, GroupWirePrivateKeys> & Pick<WireGroup, "usage"> & { working: boolean };
 export type GroupWireProjectionIsExact = AssertExact<WireGroup, GroupWireProjection> & AssertSameKeys<WireGroup, GroupWireProjection>;
 export const groupWireProjectionIsExact: GroupWireProjectionIsExact = true;
-
-// Unicode counts a lone digit, skin tone or regional indicator as an emoji component, not an emoji.
-const projectEmojiPattern = new RegExp("^(?!\\p{Emoji_Component}$)(?:\\p{RGI_Emoji}|[\\p{Emoji}--\\p{Emoji_Component}])$", "v");
-export function isProjectEmoji(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 64 && projectEmojiPattern.exec(value)?.[0] === value;
-}
 
 export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
   resumeCursors: Record<string, unknown>;
@@ -111,10 +131,6 @@ export type TaskPatch = Partial<Pick<TaskRecord, typeof TASK_PATCH_FIELDS[number
 
 export type GroupTaskPatch = Partial<Pick<GroupTaskRecord, "title" | "pinned">> & { turnTimeoutMinutes?: number | null; archivedAt?: number | null; activity?: "waiting-on-you" | null };
 
-function mirrorActiveGroupTask(group: GroupRecord, task: GroupTaskRecord): void {
-  Object.assign(group, { threadId: task.threadId, pinnedCwd: task.pinnedCwd, pinnedMessageId: task.pinnedMessageId });
-}
-
 export const ACTIVITY_BUSY: ReadonlySet<BotActivity> = new Set(["working", "waiting-on-you", "no-signal"]);
 
 export type StoreChange =
@@ -129,35 +145,6 @@ export type StoreChange =
   | { type: "bots.order" }
   | { type: "group"; groupId: string }
   | { type: "group.deleted"; groupId: string };
-
-export const UNTITLED_TASK = "New task";
-export const UNTITLED_THREAD = "New thread";
-
-/** Every title (a bot's or a person's) passes through here, so equality tells a machine-made title from a rename. */
-const TASK_TITLE_MAX = 80;
-export function threadTitleFrom(title?: string): string {
-  return title?.trim().slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
-}
-
-export function titleFromMessage(text: string): string {
-  const line = text.trim().split("\n")[0]!.trim();
-  return line.length > 48 ? `${line.slice(0, 47)}…` : line || UNTITLED_TASK;
-}
-
-export function titleFromLlm(raw: string): string | null {
-  const line = raw
-    .trim()
-    .split("\n")[0]!
-    .replace(/^[#*\-\u2022]+/, "")
-    .replace(/^["'\u201C\u201D\u2018\u2019\u0060]+/, "")
-    .replace(/["'\u201C\u201D\u2018\u2019\u0060]+$/, "")
-    .replace(/^[#*\-\u2022]+/, "")
-    .replace(/[#*]+$/, "")
-    .replace(/[.\u3002]+$/, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return line.length >= 1 && line.length <= 48 ? line : null;
-}
 
 export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   tasks?: TaskRecord[];
@@ -200,79 +187,6 @@ function tightenRegistryFile(file: string): void {
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 
 export const sectionKey = (section?: string | null): string => section?.trim() || "";
-
-export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
-  return resolveMentions(text, peers, picked).bots;
-}
-
-export function normalizeGroupDefaultResponder(
-  value: unknown,
-  memberIds: string[],
-  dm = false,
-): GroupDefaultResponder {
-  if (dm) return { kind: "mentions" };
-  if (value && typeof value === "object") {
-    const candidate = value as { kind?: unknown; botId?: unknown; fallbackBotId?: unknown };
-    if (candidate.kind === "everyone") return { kind: "everyone" };
-    if (candidate.kind === "mentions") return { kind: "mentions" };
-    if (candidate.kind === "auto") {
-      return typeof candidate.fallbackBotId === "string" && memberIds.includes(candidate.fallbackBotId)
-        ? { kind: "auto", fallbackBotId: candidate.fallbackBotId }
-        : { kind: "auto" };
-    }
-    if (
-      candidate.kind === "member" &&
-      typeof candidate.botId === "string" &&
-      memberIds.includes(candidate.botId)
-    ) {
-      return { kind: "member", botId: candidate.botId };
-    }
-  }
-  if (memberIds.length === 0) return { kind: "mentions" };
-  return { kind: "member", botId: memberIds[0] };
-}
-
-export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
-  text: string,
-  members: T[],
-  defaultResponder: GroupDefaultResponder,
-  picked: readonly string[] = [],
-): T[] {
-  const available = members.filter((member) => !member.hidden);
-  const everyone = "everyone";
-  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
-    const candidate = text.slice(at + 1, at + 1 + everyone.length);
-    if (
-      isMentionBoundary(text, at) &&
-      candidate.toLocaleLowerCase() === everyone &&
-      !isMentionNameContinuation(text.slice(at + 1 + everyone.length))
-    ) {
-      return available;
-    }
-  }
-  const { bots, ambiguous } = resolveMentions(text, available, picked);
-  const mentioned = bots.filter((bot) => !ambiguous.some((sharing) => sharing.includes(bot)));
-  if (mentioned.length) return mentioned;
-  if (defaultResponder.kind === "everyone") return available;
-  if (defaultResponder.kind === "member") {
-    const lead = available.find((member) => member.id === defaultResponder.botId);
-    return lead ? [lead] : [];
-  }
-  if (defaultResponder.kind === "auto") {
-    const fallback = available.find((member) => member.id === defaultResponder.fallbackBotId) ?? available[0];
-    return fallback ? [fallback] : [];
-  }
-  return [];
-}
-
-export function pruneRoomHolds(group: Pick<GroupRecord, "memberIds" | "holds" | "heldMessages">): void {
-  for (const key of ["holds", "heldMessages"] as const) {
-    const map = group[key];
-    if (!map) continue;
-    const kept = Object.fromEntries(Object.entries(map).filter(([botId]) => group.memberIds.includes(botId)));
-    if (Object.keys(kept).length !== Object.keys(map).length) (group as Record<typeof key, unknown>)[key] = kept;
-  }
-}
 
 export class Store {
   bots: BotRecord[] = [];
@@ -319,258 +233,21 @@ export class Store {
       this.groups = [];
     }
     this.rememberSections([...this.bots, ...this.groups].map((record) => record.section));
-    let botsMigrated = false;
-    const browserProfileAliases = loadBrowserProfileIdAliases();
-    const chiefSectionsSeen = new Set<string>();
-    let groupsMigrated = false;
-    for (const b of this.bots) {
-      if (b.busy || (b.activity !== undefined && b.activity !== "idle")) botsMigrated = true;
-      b.busy = false;
-      b.activity = "idle"; if (grantScopedApps(b)) botsMigrated = true;
-      if (typeof b.soul !== "string") {
-        b.soul = "";
-        botsMigrated = true;
-      }
-      if (b.soulHash !== soulHash(b.soul)) {
-        b.soulHash = soulHash(b.soul);
-        botsMigrated = true;
-      }
-      if (!existsSync(soulFile(b.id))) {
-        try { writeSoulMirror(b.id, b.soul); } catch (e) {
-          console.warn(`[bot-folder] could not create SOUL.md for ${b.id}: ${(e as Error).message}`);
-        }
-      }
-      if (b.browserProfile) {
-        const browserProfile = browserProfileAliases.get(b.browserProfile);
-        if (browserProfile && browserProfile !== b.browserProfile) {
-          b.browserProfile = browserProfile;
-          botsMigrated = true;
-        }
-      }
-      if (b.cloudBackend !== undefined && b.cloudBackend !== "box" && b.cloudBackend !== "vps") {
-        delete b.cloudBackend;
-        botsMigrated = true;
-      }
-      if (b.autoStartVps !== undefined && b.autoStartVps !== true && b.autoStartVps !== false) {
-        delete b.autoStartVps;
-        botsMigrated = true;
-      }
-      if (b.managedSections !== undefined && (!b.chiefOfStaff || !Array.isArray(b.managedSections) ||
-          b.managedSections.length > 100 || b.managedSections.some(section => typeof section !== "string" || section.length > 60))) {
-        delete b.managedSections;
-        botsMigrated = true;
-      }
-      if (b.approvalMode !== undefined && !isApprovalMode(b.approvalMode)) {
-        delete b.approvalMode;
-        botsMigrated = true;
-      }
-      // Revoke an unactivated elevation before schedulers, listeners or HTTP can start any new work.
-      if (b.approvalGrant !== undefined) {
-        const threadOnly = b.approvalGrant.threadOnly === true;
-        if (threadOnly) {
-          const target = b.tasks?.find(task => task.threadId === b.approvalGrant?.threadId);
-          if (target) { target.approvalMode = "ask"; target.autoApprove = false; }
-        }
-        if (!threadOnly) {
-        b.approvalMode = "ask";
-        b.autoApprove = false;
-        for (const task of b.tasks ?? []) {
-          if (task.approvalMode === "full" || task.approvalMode === "custom") {
-            task.approvalMode = "ask";
-            task.autoApprove = false;
-          }
-        }
-        }
-        delete b.approvalGrant;
-        botsMigrated = true;
-      }
-      const avatar = botAvatarProfile(b);
-      if (b.avatarUrl !== undefined && avatar.avatarUrl !== b.avatarUrl) {
-        delete b.avatarUrl;
-        botsMigrated = true;
-      }
-      if (b.avatarCrop !== undefined && avatar.avatarCrop !== b.avatarCrop) {
-        delete b.avatarCrop;
-        botsMigrated = true;
-      }
-      if (b.avatarZoom !== undefined) {
-        const zoom = clampAvatarZoom(b.avatarZoom);
-        if (zoom === AVATAR_ZOOM_MIN) {
-          delete b.avatarZoom;
-          botsMigrated = true;
-        } else if (b.avatarZoom !== zoom) {
-          b.avatarZoom = zoom;
-          botsMigrated = true;
-        }
-      }
-      for (const key of ["avatarFocusX", "avatarFocusY"] as const) {
-        if (b[key] === undefined) continue;
-        const focus = clampAvatarFocus(b[key]);
-        if (focus === AVATAR_FOCUS_CENTER) {
-          delete b[key];
-          botsMigrated = true;
-        } else if (b[key] !== focus) {
-          b[key] = focus;
-          botsMigrated = true;
-        }
-      }
-    }
-    for (const b of this.bots) {
-      if (!b.chiefOfStaff) continue;
-      const key = chiefScope(b);
-      if (!chiefSectionsSeen.has(key)) {
-        chiefSectionsSeen.add(key);
-        if (b.hidden) {
-          b.hidden = false;
-          botsMigrated = true;
-        }
-        continue;
-      }
-      b.chiefOfStaff = false;
-      delete b.managedSections;
-      botsMigrated = true;
-    }
-    // A legacy ask_bot:@Name grant converts only when the name is unique; an ambiguous one stays inert.
-    for (const b of this.bots) {
-      if (!b.alwaysAllow?.length) continue;
-      let changed = false;
-      const migrated = b.alwaysAllow.map((key) => {
-        const match = key.match(/^(ask_bot|delegate_bot):@(.+)$/);
-        if (!match) return key;
-        const candidates = this.bots.filter((candidate) => candidate.name === match[2]);
-        if (candidates.length !== 1) return key;
-        changed = true;
-        return peerAllowKey(match[1] as PeerAction, candidates[0]!.id);
-      });
-      if (changed) {
-        b.alwaysAllow = [...new Set(migrated)];
-        botsMigrated = true;
-      }
-    }
-    // Recover only app-issued provider-tool grants into bot defaults, never task/session grants such as shell commands.
-    for (const b of this.bots) {
-      const taskProviderGrants = (b.tasks ?? []).flatMap((task) =>
-        (task.alwaysAllow ?? []).filter((key) => key.startsWith("provider-tool:")),
-      );
-      if (!taskProviderGrants.length) continue;
-      const migrated = [...new Set([...(b.alwaysAllow ?? []), ...taskProviderGrants])].slice(0, 200);
-      if (JSON.stringify(migrated) === JSON.stringify(b.alwaysAllow ?? [])) continue;
-      b.alwaysAllow = migrated;
-      botsMigrated = true;
-    }
-    const botIds = new Set(this.bots.map((b) => b.id));
-    for (const g of this.groups) {
-      g.busyBotId = null;
-      delete g.turnStartedAt;
-      if (botsLoaded && !g.dm && g.memberIds.some((id) => !botIds.has(id))) {
-        g.memberIds = g.memberIds.filter((id) => botIds.has(id));
-        groupsMigrated = true;
-      }
-      const normalized = normalizeGroupDefaultResponder(g.defaultResponder, g.memberIds, Boolean(g.dm));
-      if (JSON.stringify(normalized) !== JSON.stringify(g.defaultResponder)) groupsMigrated = true;
-      g.defaultResponder = normalized;
-      if (g.holds !== undefined || g.heldMessages !== undefined) {
-        const before = JSON.stringify([g.holds, g.heldMessages]);
-        pruneRoomHolds(g);
-        if (JSON.stringify([g.holds, g.heldMessages]) !== before) groupsMigrated = true;
-      }
-      if (g.dm) {
-        if (g.tasks !== undefined) {
-          delete g.tasks;
-          groupsMigrated = true;
-        }
-        continue;
-      }
-      if (!g.tasks?.length) {
-        const initialTask: GroupTaskRecord = {
-          threadId: g.threadId,
-          title: this.firstUserLine(g.threadId) ?? UNTITLED_TASK,
-          createdAt: g.createdAt,
-          updatedAt: g.createdAt,
-        };
-        if (g.pinnedCwd !== undefined) initialTask.pinnedCwd = g.pinnedCwd;
-        if (g.pinnedMessageId) initialTask.pinnedMessageId = g.pinnedMessageId;
-        g.tasks = [initialTask];
-        groupsMigrated = true;
-      }
-      let active = g.tasks.find((task) => task.threadId === g.threadId);
-      if (!active) {
-        active = g.tasks[0]!;
-        g.threadId = active.threadId;
-        groupsMigrated = true;
-      }
-      g.pinnedCwd = active.pinnedCwd;
-      g.pinnedMessageId = active.pinnedMessageId;
-    }
-    if (groupsMigrated) this.saveGroups();
     const clearModelCopies = !existsSync(THREAD_MODEL_COPIES_CLEARED) && (botsLoaded || !existsSync(BOTS_FILE));
     const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
-    for (const b of this.bots) {
-      if (b.projects?.some((project) => "modelSelection" in project)) {
-        b.projects = b.projects.map(({ id, name, emoji }) => ({ id, name, ...(isProjectEmoji(emoji) ? { emoji } : {}) }));
-        botsMigrated = true;
-      }
-      if (!b.tasks?.length) {
-        b.tasks = [{
-          threadId: b.threadId,
-          title: this.firstUserLine(b.threadId) ?? UNTITLED_TASK,
-          createdAt: b.createdAt,
-          updatedAt: b.createdAt,
-          resumeCursors: b.resumeCursors ?? {},
-        }];
-        botsMigrated = true;
-      }
-      let active = b.tasks.find((task) => task.threadId === b.threadId);
-      if (!active) {
-        active = {
-          threadId: b.threadId,
-          title: this.firstUserLine(b.threadId) ?? UNTITLED_TASK,
-          createdAt: b.createdAt,
-          updatedAt: b.createdAt,
-          resumeCursors: b.resumeCursors ?? {},
-        };
-        b.tasks.unshift(active);
-        botsMigrated = true;
-      }
-      for (const task of b.tasks) {
-        if (clearModelCopies && task.modelSelection !== undefined && sameModelSelection(task.modelSelection, b.modelSelection)) {
-          delete task.modelSelection;
-          botsMigrated = true;
-        }
-        if (!task.resumeCursors) {
-          task.resumeCursors = task === active ? (b.resumeCursors ?? {}) : {};
-          botsMigrated = true;
-        }
-        if (task.unread === undefined) {
-          task.unread = task === active && b.unread;
-          botsMigrated = true;
-        }
-        if (task.routineRunId && task.unread) {
-          task.unread = false;
-          botsMigrated = true;
-        }
-        if (task === active) {
-          if (task.rewound === undefined && b.rewound !== undefined) {
-            task.rewound = b.rewound;
-            botsMigrated = true;
-          }
-          if (task.pinnedMessageId === undefined && b.pinnedMessageId !== undefined) {
-            task.pinnedMessageId = b.pinnedMessageId;
-            botsMigrated = true;
-          }
-        }
-        if (task.approvalMode !== undefined && !isApprovalMode(task.approvalMode)) {
-          delete task.approvalMode;
-          botsMigrated = true;
-        }
-        if (task.busy !== undefined || task.activity !== undefined || task.turnStartedAt !== undefined) botsMigrated = true;
-        task.busy = false;
-        task.activity = "idle";
-        task.turnStartedAt = undefined;
-      }
-      this.mirrorActiveTask(b, active);
-      b.unread = b.tasks.some(taskCountsAsBotUnread);
-    }
+    const firstUserLine = (threadId: string) => this.firstUserLine(threadId);
+    const botsMigrated = migrateLoadedBots(this.bots, {
+      browserProfileAliases: loadBrowserProfileIdAliases(),
+      clearModelCopies,
+      firstUserLine,
+      mirrorActiveTask: (bot, task) => this.mirrorActiveTask(bot, task),
+    });
+    const groupsMigrated = migrateLoadedGroups(this.groups, {
+      botIds: new Set(this.bots.map((b) => b.id)),
+      botsLoaded,
+      firstUserLine,
+    });
+    if (groupsMigrated) this.saveGroups();
     if (botsMigrated) this.saveBots();
     if (clearModelCopies) writeFileAtomic(THREAD_MODEL_COPIES_CLEARED, "Threads follow their bot's model; the copies older builds made are cleared.\n", { mode: 0o600 });
     const knownThreads = new Set([
@@ -1840,7 +1517,7 @@ export class Store {
 
   setHandedMessages(botId: string, threadId: string, instanceId: string, state: HandedState) {
     const task = this.taskByThread(botId, threadId);
-    if (!task || JSON.stringify(task.handedMessages?.[instanceId]) === JSON.stringify(state)) return;
+    if (!task || isDeepStrictEqual(task.handedMessages?.[instanceId], state)) return;
     const live = Object.entries(task.handedMessages ?? {})
       .filter(([id, record]) => id !== instanceId && record.session !== undefined && record.session === task.resumeCursors[id]);
     task.handedMessages = { ...Object.fromEntries(live), [instanceId]: state };
@@ -2159,7 +1836,7 @@ export class Store {
     const mode = approvalModeFor({ ...bot, approvalGrant: undefined });
     const alwaysAllow = structuredClone(bot.alwaysAllow ?? []);
     const autoApprove = mode === "auto";
-    const sameAllow = JSON.stringify(task.alwaysAllow ?? []) === JSON.stringify(alwaysAllow);
+    const sameAllow = isDeepStrictEqual(task.alwaysAllow ?? [], alwaysAllow);
     if (task.approvalMode === mode && task.autoApprove === autoApprove && sameAllow) return task;
     return this.patchTask(botId, threadId, { approvalMode: mode, autoApprove, alwaysAllow });
   }

@@ -4,6 +4,7 @@ import { claudeUserMcpEnabled, DATA_DIR, type AppConfig } from "../config.ts";
 import { lookForGrokBot, removeOldCursorSignIn } from "../grok-local.ts";
 import { applySetupImport, detectSetup, thisMachine, type SetupHost, type SetupMachine } from "../setup-import.ts";
 import type { BusyFlag } from "./config.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface SetupImportRouteDeps {
@@ -49,7 +50,7 @@ export function createSetupImportRoutes(deps: SetupImportRouteDeps): RouteHandle
     if (!deps.local || auth.kind !== "loopback" || auth.trust === "service") return json(res, 403, { error: LOCAL_ONLY });
     res.setHeader("Cache-Control", "no-store");
     if (method === "GET") return json(res, 200, detectSetup(machine(), host));
-    if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+    if (!isJsonRequest(req)) {
       return json(res, 415, { error: "content-type must be application/json" });
     }
     const parsed = requestSchema.safeParse(await readBody(req, 4_096));

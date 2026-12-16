@@ -150,8 +150,7 @@ export function parseCloudRoom(input) {
 
 const days = (value, max) => Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
 const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000;
-// oxlint-disable-next-line no-control-regex
-const label = value => typeof value === "string" && value.trim().length > 0 && value.length <= 40 && !/[\x00-\x1f\x7f<>]/.test(value) ? value.trim() : null;
+const label = value => typeof value === "string" && value.trim().length > 0 && value.length <= 40 && !/[\p{Cc}<>]/u.test(value) ? value.trim() : null;
 function planAllowances(input) {
   if (!record(input) || !["cpus", "memoryMb", "diskGb", "maxDiskGb", "computers", "computerHours", "voiceCharacters"].every(key => count(input[key]))) return null;
   return { cpus: input.cpus, ...(["shared", "performance"].includes(input.cpuKind) ? { cpuKind: input.cpuKind } : {}), memoryMb: input.memoryMb, diskGb: input.diskGb, maxDiskGb: Math.max(input.maxDiskGb, input.diskGb),

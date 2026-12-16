@@ -68,6 +68,12 @@ export function createRefusedHandoffs(deps: RefusedHandoffDeps) {
       }
       return said;
     },
+    forgetThread(threadId: string): void {
+      refused.delete(threadId);
+    },
+    forgetRoutine(routineId: string): void {
+      toldWriter.delete(routineId);
+    },
   };
 }
 

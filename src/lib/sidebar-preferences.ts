@@ -18,6 +18,44 @@ export const PINNED_CIRCLES_KEY = "youragents.pinnedCircles";
 export const UNIVERSAL_PINS_KEY = "youragents.universalPins";
 export const PINNED_CIRCLE_ORDER_KEY = "youragents.pinnedCircleOrder.v1";
 
+const LEGACY_SIDEBAR_KEYS: Readonly<Record<string, string>> = {
+  [SIDEBAR_DENSITY_KEY]: "youragents.localdebarDensity",
+  [SIDEBAR_TOOLS_LAYOUT_KEY]: "youragents.localdebarToolsLayout",
+  [SIDEBAR_WIDTH_KEY]: "youragents.localdebarWidth",
+  [SIMPLE_SIDEBAR_WIDTH_KEY]: "youragents.localdebarWidth.simple",
+  [SIDEBAR_ATTENTION_PINNED_KEY]: "youragents.localdebarAttentionPinned.v1",
+  [SIDEBAR_COLLAPSED_SECTIONS_KEY]: "youragents.localdebarCollapsedSections.v1",
+  [SIDEBAR_SECTION_ORDER_KEY]: "youragents.localdebarSectionOrder.v1",
+  [SIMPLE_SIDEBAR_SECTION_ORDER_KEY]: "youragents.localdebarSectionOrder.simple.v1",
+};
+
+function readMigratedItem(target: Pick<Storage, "getItem"> | null | undefined, key: string): string | null {
+  if (!target) return null;
+  const current = target.getItem(key);
+  if (current !== null) return current;
+  const legacyKey = LEGACY_SIDEBAR_KEYS[key];
+  if (!legacyKey) return null;
+  const legacy = target.getItem(legacyKey);
+  if (legacy === null) return null;
+  try {
+    const writable = target as Partial<Storage>;
+    writable.setItem?.(key, legacy);
+    writable.removeItem?.(legacyKey);
+  } catch {}
+  return legacy;
+}
+
+function writeMigratedItem(target: Pick<Storage, "setItem"> | null | undefined, key: string, value: string): void {
+  if (!target) return;
+  target.setItem(key, value);
+  const legacyKey = LEGACY_SIDEBAR_KEYS[key];
+  if (legacyKey) {
+    try {
+      (target as Partial<Storage>).removeItem?.(legacyKey);
+    } catch {}
+  }
+}
+
 /** What the sidebar's key keeps for the column of avatars. The values an older app kept there ("compact", "icons") open
  * the sidebar as it is. */
 const AVATARS = "avatars";
@@ -29,7 +67,7 @@ export function parseSidebarDensity(value: string | null): SidebarDensity {
 export function loadSidebarDensity(storage?: Pick<Storage, "getItem"> | null): SidebarDensity {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    return parseSidebarDensity(target?.getItem(SIDEBAR_DENSITY_KEY) ?? null);
+    return parseSidebarDensity(readMigratedItem(target, SIDEBAR_DENSITY_KEY));
   } catch {
     return "comfortable";
   }
@@ -41,7 +79,7 @@ export function saveSidebarDensity(
 ): void {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    target?.setItem(SIDEBAR_DENSITY_KEY, density === "icons" ? AVATARS : density);
+    writeMigratedItem(target, SIDEBAR_DENSITY_KEY, density === "icons" ? AVATARS : density);
   } catch {
   }
 }
@@ -59,7 +97,7 @@ export function parseSidebarToolsLayout(value: string | null): SidebarToolsLayou
 export function loadSidebarToolsLayout(storage?: Pick<Storage, "getItem"> | null): SidebarToolsLayout {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    return parseSidebarToolsLayout(target?.getItem(SIDEBAR_TOOLS_LAYOUT_KEY) ?? null);
+    return parseSidebarToolsLayout(readMigratedItem(target, SIDEBAR_TOOLS_LAYOUT_KEY));
   } catch {
     return "rows";
   }
@@ -71,7 +109,7 @@ export function saveSidebarToolsLayout(
 ): void {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    target?.setItem(SIDEBAR_TOOLS_LAYOUT_KEY, layout);
+    writeMigratedItem(target, SIDEBAR_TOOLS_LAYOUT_KEY, layout);
   } catch {
   }
 }
@@ -176,7 +214,7 @@ export function clampSidebarWidth(width: number, viewportWidth: number, max = 48
 export function loadSidebarWidth(storage?: Pick<Storage, "getItem"> | null, key = SIDEBAR_WIDTH_KEY): number | null {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    const raw = target?.getItem(key);
+    const raw = readMigratedItem(target, key);
     if (raw === null || raw === undefined || !/^\d+$/.test(raw)) return null;
     const width = Number(raw);
     return width >= SIDEBAR_MIN_WIDTH && width <= 480 ? width : null;
@@ -188,7 +226,7 @@ export function loadSidebarWidth(storage?: Pick<Storage, "getItem"> | null, key 
 export function saveSidebarWidth(width: number, storage?: Pick<Storage, "setItem"> | null, key = SIDEBAR_WIDTH_KEY): void {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    target?.setItem(key, String(width));
+    writeMigratedItem(target, key, String(width));
   } catch {
   }
 }
@@ -200,7 +238,7 @@ export function parseSidebarAttentionPinned(value: string | null): boolean {
 export function loadSidebarAttentionPinned(storage?: Pick<Storage, "getItem"> | null): boolean {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    return parseSidebarAttentionPinned(target?.getItem(SIDEBAR_ATTENTION_PINNED_KEY) ?? null);
+    return parseSidebarAttentionPinned(readMigratedItem(target, SIDEBAR_ATTENTION_PINNED_KEY));
   } catch {
     return false;
   }
@@ -212,7 +250,7 @@ export function saveSidebarAttentionPinned(
 ): void {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    target?.setItem(SIDEBAR_ATTENTION_PINNED_KEY, String(pinned));
+    writeMigratedItem(target, SIDEBAR_ATTENTION_PINNED_KEY, String(pinned));
   } catch {
   }
 }
@@ -405,7 +443,7 @@ function loadStringList(
 ): string[] {
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    return parseStringList(target?.getItem(key) ?? null);
+    return parseStringList(readMigratedItem(target, key));
   } catch {
     return [];
   }
@@ -421,7 +459,7 @@ function saveStringList(
   ].slice(0, 100);
   try {
     const target = storage === undefined ? (globalThis.localStorage ?? null) : storage;
-    target?.setItem(key, JSON.stringify(safe));
+    writeMigratedItem(target, key, JSON.stringify(safe));
   } catch {
   }
   return safe;

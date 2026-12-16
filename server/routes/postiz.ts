@@ -6,6 +6,7 @@ import { userError, userErrorFields } from "../user-errors.ts";
 //   POST   /api/postiz/check           the saved connection checked again (a revoked sign-in or key shows as such)
 //   DELETE /api/postiz                 signed out and the server removed; the key goes with the save that stores it
 import type { Postiz } from "../postiz/service.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface PostizRouteDeps {
@@ -40,7 +41,7 @@ export function createPostizRoutes(deps: PostizRouteDeps): RouteHandler {
       }
     }
     if (path === "/api/postiz/key-check") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const body = await readBody(req, 8_192);

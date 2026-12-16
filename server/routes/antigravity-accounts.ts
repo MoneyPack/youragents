@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createClaudeAccountSchema } from "../claude-accounts.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface AntigravityAccountRouteDeps {
@@ -17,7 +18,7 @@ const addAccount = createClaudeAccountSchema.pick({ displayName: true }).extend(
 export function createAntigravityAccountRoutes(deps: AntigravityAccountRouteDeps): RouteHandler {
   return async ({ req, res, path, method, json, readBody }) => {
     if (method !== "POST" || path !== "/api/instances/antigravity-accounts") return PASS;
-    if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+    if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
     const parsed = addAccount.safeParse(await readBody(req, 8192));
     if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters) and select an Antigravity provider." });
     const answered = deps.exclusive(async () => {

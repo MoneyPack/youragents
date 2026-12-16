@@ -4,10 +4,11 @@ import { imeComposing } from "../lib/send-key";
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]';
 
 /** The dialog element needs `tabIndex={-1}` so it can take focus when it has no field to start in. */
-export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
+export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose: () => void, active = true) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    if (!active) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -38,7 +39,7 @@ export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose
     dialog.addEventListener("keydown", onKey);
     return () => {
       dialog.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
+      if (previousFocus && previousFocus.isConnected && !dialog.contains(previousFocus)) previousFocus.focus();
     };
-  }, [dialogRef]);
+  }, [active, dialogRef]);
 }

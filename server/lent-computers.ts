@@ -31,8 +31,7 @@ export function theirComputer(lent: ReadonlyArray<{ name: string; platform: Lent
   const latest = lent[0];
   if (!latest) return { theirs: "their own computer", device: "computer" };
   const device = deviceWord(latest.platform);
-  // eslint-disable-next-line no-control-regex
-  const name = latest.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, 80);
+  const name = latest.name.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ").slice(0, 80);
   return { theirs: `their ${device} (${name})`, device };
 }
 

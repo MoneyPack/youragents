@@ -22,6 +22,7 @@ import { resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../re
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { createJobRoutes } from "./jobs.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 const UPLOADED_NAME = /^[A-Za-z0-9-]+\.[A-Za-z0-9]{1,10}$/;
@@ -171,7 +172,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       m && method === "GET" && url.searchParams.get("preview") === "1",
     );
     if (m && (method === "POST" || streamsMessageImage)) {
-      if (method === "POST" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      if (method === "POST" && !isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       const threadId = m[1]!;

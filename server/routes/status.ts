@@ -19,6 +19,7 @@ import { readThreadEvents } from "../thread-events.ts";
 import { parseUsageRange } from "../usage-ledger.ts";
 import type { ConfigStatus } from "./config.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface StatusRouteDeps {
@@ -59,8 +60,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
     }
     // JSON-only, so a form posted from another local page cannot start the install. One install at a time.
     if (method === "POST" && path === "/api/browser-engine/install") {
-      const mediaType = String(req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
-      if (mediaType !== "application/json") {
+      if (!isJsonRequest(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
       if (!browserEngineInstall.get()) {

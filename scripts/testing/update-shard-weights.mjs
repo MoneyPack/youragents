@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 // Rebuilds scripts/testing/vitest-shard-weights.json, the per-file seconds
 // scripts/testing/duration-sequencer.ts balances the CI shards with, one table
@@ -23,13 +24,12 @@ const E2E = /\.e2e\.test\.[cm]?[jt]s$/;
 // The default reporter's line per file: "✓ server/a.test.ts (12 tests) 345ms".
 // A fully skipped file prints no time. `gh` prints escapes as a literal "^[".
 const FILE_LINE = /\s[✓×❯↓] ((?:[\w.@-]+\/)+[\w.@-]+\.test\.[cm]?[jt]s)(?: \([^)]*\))?(?: (\d+)ms)?\s*$/;
-// oxlint-disable-next-line no-control-regex -- strips colour codes from a CI log
-const COLOUR = /(?:\u001b|\^\[)\[[\d;]*m/g;
+const ESCAPED_COLOUR = /\^\[\[[\d;]*m/g;
 
 export function parseVitestLog(text) {
   const seconds = new Map();
   for (const line of text.split("\n")) {
-    const match = FILE_LINE.exec(line.replace(COLOUR, ""));
+    const match = FILE_LINE.exec(stripVTControlCharacters(line).replace(ESCAPED_COLOUR, ""));
     if (match) seconds.set(match[1], Number(match[2] ?? 0) / 1000);
   }
   return seconds;

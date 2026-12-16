@@ -1,12 +1,9 @@
 import type { Bot } from "@/state/store";
+import { escapeRegExp } from "../../shared/regexp";
 
 export interface SpokenGroupMessage {
   text: string;
   addressed: boolean;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Apple dictation returns “Atlas, …” rather than “@Atlas …”. */

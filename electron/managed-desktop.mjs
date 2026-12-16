@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { parseOrganizationBranding } from "./organization-branding.mjs";
 import { libraryCapability, libraryRouteLimits, parseLibraryPointer } from "./org-library.mjs";
+import { isSafeText as safeText } from "./safe-text.mjs";
 
 const TOKEN = /^omd_[A-Za-z0-9_-]{43}$/;
 const UUID = /^[a-f0-9-]{36}$/;
@@ -14,8 +15,6 @@ const COMPUTERS = ["thisComputer", "localVm", "box", "vps"];
 const RENEW_WINDOW_MS = 7 * 86400_000, RENEW_RETRY_MS = 60 * 60_000;
 const LIBRARY_PROBE_MS = 10 * 60_000;
 export const LICENSE_EXPIRED_CODE = "admin_license_expired";
-// oxlint-disable-next-line no-control-regex
-const safeText = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const licenseExpired = error => error?.status === 503 && error?.apiCode === LICENSE_EXPIRED_CODE;
 
 /** Unknown fields are ignored so a newer Admin stays compatible; a malformed known field rejects the whole object. */

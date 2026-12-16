@@ -36,10 +36,20 @@ export function RenameTitle({
   const [draft, setDraft] = useState(value);
   const handledRequest = useRef(editRequest);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const pendingFocusRestore = useRef(false);
 
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
+
+  useEffect(() => {
+    if (editing || !pendingFocusRestore.current) return;
+    pendingFocusRestore.current = false;
+    const saved = restoreFocusRef.current;
+    if (saved?.isConnected) saved.focus();
+    else triggerRef.current?.focus();
+  }, [editing]);
 
   const setMode = (next: boolean) => {
     if (next) {
@@ -59,13 +69,10 @@ export function RenameTitle({
 
   const finish = (save: boolean, restoreFocus = false) => {
     const next = save ? nextRename(value, draft) : null;
+    if (restoreFocus) pendingFocusRestore.current = true;
     setMode(false);
     if (next) onCommit(next);
     else setDraft(value);
-    if (restoreFocus) {
-      const target = restoreFocusRef.current;
-      queueMicrotask(() => target?.focus());
-    }
   };
 
   if (editing) {
@@ -121,6 +128,7 @@ export function RenameTitle({
           <span className={cn("min-w-0 truncate", className)}>{value}</span>
         )}
         <button
+          ref={(el) => { triggerRef.current = el; }}
           type="button"
           onClick={startRename}
           aria-label={t("rename.named", { name: value })}
@@ -147,6 +155,7 @@ export function RenameTitle({
 
   return (
     <span
+      ref={(el) => { triggerRef.current = el; }}
       className={cn("cursor-text", className)}
       title={title ?? t("rename.doubleClick")}
       tabIndex={0}

@@ -64,4 +64,17 @@ describe("full-backup browser state", () => {
     expect(() => applyWorkspaceClientState({ "omb-drafts": "too large" }, storage)).toThrow("quota");
     expect(Object.fromEntries(storage.entries)).toEqual({ "omb-drafts": "old", "omb-skin": "daylight", "auth-token": "keep" });
   });
+
+  it("migrates legacy localdebar backup keys into canonical sidebar keys on restore and collect", () => {
+    const storage = memory({ "youragents.localdebarDensity": "avatars", "youragents.localdebarToolsLayout": "toolbar" });
+    expect(collectWorkspaceClientState(storage)).toEqual({
+      "youragents.sidebarDensity": "avatars",
+      "youragents.sidebarToolsLayout": "toolbar",
+    });
+    applyWorkspaceClientState({ "youragents.localdebarDensity": "avatars", "youragents.localdebarSectionOrder.v1": '["a"]' }, storage);
+    expect(storage.getItem("youragents.sidebarDensity")).toBe("avatars");
+    expect(storage.getItem("youragents.sidebarSectionOrder.v1")).toBe('["a"]');
+    expect(storage.getItem("youragents.localdebarDensity")).toBeNull();
+    expect(storage.getItem("youragents.localdebarToolsLayout")).toBeNull();
+  });
 });

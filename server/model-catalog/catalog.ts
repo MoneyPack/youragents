@@ -91,8 +91,7 @@ function readBundledSnapshot(): string | undefined {
   return undefined;
 }
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/u;
+const CONTROL = /\p{Cc}/u;
 // An ETag is echoed back in a request header: keep only a plain, short one.
 const safeEtag = (value: unknown): string | undefined =>
   typeof value === "string" && value.length <= 256 && !CONTROL.test(value) ? value : undefined;

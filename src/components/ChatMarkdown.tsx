@@ -1,5 +1,5 @@
 // Security: model output never reaches the DOM as raw HTML (no rehype-raw); Shiki's output is generator-escaped.
-import { createContext, memo, use, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, memo, use, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -183,10 +183,38 @@ export interface MermaidDiagramProps {
 
 const MERMAID_FONT = '"Inter", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
 
+let skinEpochValue = 0;
+const skinListeners = new Set<() => void>();
+let skinObserver: MutationObserver | null = null;
+
+function subscribeSkinEpoch(listener: () => void): () => void {
+  skinListeners.add(listener);
+  if (skinListeners.size === 1 && typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+    skinObserver = new MutationObserver(() => {
+      skinEpochValue += 1;
+      for (const notify of skinListeners) notify();
+    });
+    skinObserver.observe(document.documentElement, { attributeFilter: ["data-skin"] });
+  }
+  return () => {
+    skinListeners.delete(listener);
+    if (skinListeners.size === 0 && skinObserver) {
+      skinObserver.disconnect();
+      skinObserver = null;
+    }
+  };
+}
+
+const getSkinEpoch = () => skinEpochValue;
+
+function useSkinEpoch(): number {
+  return useSyncExternalStore(subscribeSkinEpoch, getSkinEpoch, getSkinEpoch);
+}
+
 /** Security: the only HTML injected is the SVG mermaid.render() returns under securityLevel "strict". */
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
-  const [skinEpoch, setSkinEpoch] = useState(0);
+  const skinEpoch = useSkinEpoch();
   const [svg, setSvg] = useState<string | null>(() =>
     mermaidCache.get(mermaidKey(mermaidScheme(typeof document === "undefined" ? null : document.documentElement), code)) ?? null);
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
@@ -194,13 +222,6 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const [showSource, setShowSource] = useState(false);
   const { state: copied, copy } = useCopyFeedback(code);
   const simple = !useAdvancedMode();
-
-  useEffect(() => {
-    if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-    const observer = new MutationObserver(() => setSkinEpoch((epoch) => epoch + 1));
-    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin"] });
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const scheme = mermaidScheme(frame.current);
@@ -430,10 +451,14 @@ const CURRENCY_DOLLAR = /(?<![$\p{L}\p{N}])(?:R|US|AU|A|CA|C|NZ|HK|SG|S|MX|NT|BZ
  * Pandoc's rule: an opening `$` is followed by non-space, a closing `$` is preceded by non-space and not followed by a
  * digit, and the pair stays inside one paragraph.
  */
+const MATH_SENTINEL = "\uE000";
+const CODE_SENTINEL = "\uE001";
+
 function escapeLiteralDollars(text: string): string {
+  if (!text.includes("$")) return text;
   const display: string[] = [];
   const hidden = text
-    .replace(/\$\$[\s\S]*?\$\$/g, (math) => `\u0000OMB_MATH_${display.push(math) - 1}\u0000`)
+    .replace(/\$\$[\s\S]*?\$\$/g, (math) => `${MATH_SENTINEL}OMB_MATH_${display.push(math) - 1}${MATH_SENTINEL}`)
     .replace(CURRENCY_DOLLAR, (sign) => `${sign.slice(0, -1)}\\$`);
   const literal = new Set<number>();
   const singles: number[] = [];
@@ -453,18 +478,23 @@ function escapeLiteralDollars(text: string): string {
     if (open === null) literal.add(at);
   }
   if (open !== null) literal.add(open);
-  let escaped = "";
-  for (let i = 0; i < hidden.length; i++) escaped += literal.has(i) ? "\\$" : hidden[i];
-  display.forEach((math, index) => {
-    escaped = escaped.split(`\u0000OMB_MATH_${index}\u0000`).join(math);
-  });
+  let escaped = hidden;
+  if (literal.size > 0) {
+    const parts: string[] = [];
+    for (let i = 0; i < hidden.length; i++) parts.push(literal.has(i) ? "\\$" : hidden[i]!);
+    escaped = parts.join("");
+  }
+  if (display.length > 0) {
+    escaped = escaped.replace(/\uE000OMB_MATH_(\d+)\uE000/g, (_token, index: string) => display[Number(index)] ?? "");
+  }
   return escaped;
 }
 
 export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number, number>): string {
+  if (!imageOffsets && !text.includes("$") && !text.includes("\\[") && !text.includes("\\(")) return text;
   const protectedCode: Array<{ value: string; sourceOffset: number }> = [];
   const protect = (value: string, sourceOffset: number): string => {
-    const token = `\u0000OMB_CODE_${protectedCode.length}\u0000`;
+    const token = `${CODE_SENTINEL}OMB_CODE_${protectedCode.length}${CODE_SENTINEL}`;
     protectedCode.push({ value, sourceOffset });
     return token;
   };
@@ -494,8 +524,7 @@ export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number,
     .replace(/\$\$[ \t]*([^\n][\s\S]*?)[ \t]*\$\$/g, (_match, math: string) => `$$\n${math}\n$$`);
   normalized = escapeLiteralDollars(normalized);
   let shift = 0;
-  // oxlint-disable-next-line no-control-regex -- restore opaque code and image sentinels
-  normalized = normalized.replace(/\u0000OMB_CODE_(\d+)\u0000/g, (token, index: string, at: number) => {
+  normalized = normalized.replace(/\uE001OMB_CODE_(\d+)\uE001/g, (token, index: string, at: number) => {
     const part = protectedCode[Number(index)];
     if (!part) return token;
     const { value, sourceOffset } = part;
@@ -803,8 +832,12 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
     if (linksThreads) remarkPlugins.push(remarkThreadRefs(threads, currentBotId));
     return Markdown({ children: source, remarkPlugins, rehypePlugins: rehypePluginsFor(mathPlugin), urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
   });
+  const scope = useMemo(
+    () => ({ message, imageOffsets, threads, currentBotId, delivered, originals }),
+    [message, imageOffsets, threads, currentBotId, delivered, originals],
+  );
   return (
-    <MessageScopeContext.Provider value={{ message, imageOffsets, threads, currentBotId, delivered, originals }}>
+    <MessageScopeContext.Provider value={scope}>
       <div className="chat-md min-w-0 [&>*+*]:mt-2">{markdown}</div>
     </MessageScopeContext.Provider>
   );

@@ -1,13 +1,17 @@
-import { transform } from "sucrase";
+import type { transform as SucraseTransform } from "sucrase";
 
 import { JSX_PAGE_MODULES, JSX_TRANSFORM_OPTIONS } from "../shared/app-frame/jsx-page.ts";
+
+let sucraseTransform: Promise<typeof SucraseTransform> | null = null;
+const loadSucraseTransform = () => sucraseTransform ??= import("sucrase").then((mod) => mod.transform);
 
 export type JsxCompiled = { ok: true; code: string } | { ok: false; error: string };
 
 /** The frame's own transform, run here so a page that cannot work is refused to the bot at once, with where. */
-export function compileJsxPage(source: string): JsxCompiled {
+export async function compileJsxPage(source: string): Promise<JsxCompiled> {
   let code: string;
   try {
+    const transform = await loadSucraseTransform();
     code = transform(source, { ...JSX_TRANSFORM_OPTIONS, transforms: [...JSX_TRANSFORM_OPTIONS.transforms] }).code;
   } catch (error) {
     const line = (error as { loc?: { line?: number } }).loc?.line;

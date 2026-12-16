@@ -30,9 +30,10 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const close = useCallback(() => setOpen(false), []);
-  useModalDialog(dialogRef, close);
+  useModalDialog(dialogRef, close, open);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,6 +56,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     setQuery("");
     setMessageHits([]);
     setCursor(0);
+    inputRef.current?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -176,7 +178,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
         <div className="flex items-center gap-3 border-b border-hairline/40 px-4 py-3">
           <Search size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
           <input
-            autoFocus
+            ref={inputRef}
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}

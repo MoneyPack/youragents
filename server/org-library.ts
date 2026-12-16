@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { hasControlChars, hasControlCharsExceptLines } from "../shared/control-chars.ts";
 
 import { writeFileAtomic } from "./atomic.ts";
 import {
@@ -45,11 +46,7 @@ const SEMVER = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const REF = /^[a-z][a-z0-9-]{1,30}\/[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** Same rule as Electron main's safeText: no control characters. */
-// oxlint-disable-next-line no-control-regex
-const CONTROL = /[\x00-\x1f\x7f]/;
-// oxlint-disable-next-line no-control-regex
-const CONTROL_EXCEPT_LINES = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
-const safeText = (max: number) => z.string().min(1).max(max).refine((value) => !CONTROL.test(value));
+const safeText = (max: number) => z.string().min(1).max(max).refine((value) => !hasControlChars(value));
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 const entrySchema = z.object({
@@ -67,7 +64,7 @@ const entrySchema = z.object({
     sizeBytes: z.number().int().min(1).max(PACKAGE_MAX_BYTES),
     formatVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     publishedAt: count,
-    notes: z.string().max(4_000).refine((value) => !CONTROL_EXCEPT_LINES.test(value)),
+    notes: z.string().max(4_000).refine((value) => !hasControlCharsExceptLines(value)),
   }).nullable(),
   withdrawnReleases: z.array(z.object({ version: z.string().regex(SEMVER), sha256: z.string().regex(HEX64) })).max(50),
   contents: z.object({

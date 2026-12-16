@@ -1,4 +1,6 @@
 // Stateless onboarding probes: the caller owns consent for the metered call; credentials and replies are never logged.
+import { hasControlChars, stripControlChars } from "../shared/control-chars.ts";
+
 export const API_ENDPOINTS = [
   { id: "openai", label: "OpenAI API", url: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys" },
   { id: "openrouter", label: "OpenRouter", url: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/settings/keys" },
@@ -14,8 +16,7 @@ export function normalizeApiUrl(value: string): string {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (
     // Reject invisible URL characters and ambiguous authority/path separators.
-    // eslint-disable-next-line no-control-regex
-    /[\u0000-\u0020\u007f\\?#]/u.test(input) || url.username || url.password ||
+    /[\p{Cc} \\?#]/u.test(input) || url.username || url.password ||
     input.slice(input.indexOf("://") + 3).split("/")[0]?.includes("@") ||
     (url.protocol !== "https:" && !(url.protocol === "http:" && local))
   ) throw invalid();
@@ -41,8 +42,7 @@ async function setupJson(url: string, key: string, body?: Record<string, unknown
   // Existing credentials are tested exactly as the runtime sends them, never silently repaired only here.
   const token = key;
   // Header credentials must not contain control characters or whitespace.
-  // eslint-disable-next-line no-control-regex
-  if (!token || /[\u0000-\u0020\u007f]/u.test(token)) throw new SetupApiError("Enter a non-empty API key without spaces or line breaks.");
+  if (!token || /[\p{Cc} ]/u.test(token)) throw new SetupApiError("Enter a non-empty API key without spaces or line breaks.");
   const completion = body !== undefined;
   const operation = completion ? "The test reply" : "The model list";
   const timeoutMs = completion ? 30_000 : 8_000;
@@ -91,10 +91,8 @@ export async function fetchSetupModels(url: string, key: string): Promise<Array<
     const item = record(entry);
     const id = typeof item?.id === "string" ? item.id.trim() : "";
     // Model IDs and display labels reach the terminal; block control sequences.
-    // eslint-disable-next-line no-control-regex
-    if (!id || /[\u0000-\u001f\u007f]/u.test(id) || models.has(id)) continue;
-    // eslint-disable-next-line no-control-regex
-    const name = typeof item?.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/gu, "").trim() : "";
+    if (!id || hasControlChars(id) || models.has(id)) continue;
+    const name = typeof item?.name === "string" ? stripControlChars(item.name).trim() : "";
     models.set(id, { id, label: name || id });
   }
   if (!models.size) throw new SetupApiError("The API returned no usable models. Check the API URL and model access, or enter a model ID from your provider manually.");
@@ -105,8 +103,7 @@ export async function fetchSetupModels(url: string, key: string): Promise<Array<
 export async function verifySetupCompletion(url: string, key: string, model: string, provider?: string): Promise<void> {
   const id = model.trim();
   // Keep manually entered IDs safe to show in the terminal and saved setup.
-  // eslint-disable-next-line no-control-regex
-  if (!id || /[\u0000-\u001f\u007f]/u.test(id)) throw new SetupApiError("Choose a non-empty model ID without control characters.");
+  if (!id || hasControlChars(id)) throw new SetupApiError("Choose a non-empty model ID without control characters.");
   const host = new URL(normalizeApiUrl(url)).hostname.toLowerCase();
   // The same OpenRouter-only provider pin as OpenAICompatDriver, without its environment overrides.
   const pinProvider = provider && (host === "openrouter.ai" || host.endsWith(".openrouter.ai"));

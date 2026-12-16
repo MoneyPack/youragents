@@ -50,14 +50,17 @@ function scrubbed(html: string, title: string): { html: string; title: string; m
 type PageText = { html: string; format?: "jsx"; files?: PageFile[]; folder?: string; videos?: AppDocData["videos"] };
 type MadePage = { ok: true; page: PageText; title: string; masked: boolean; leftOut?: string };
 
-/** The page's text, scrubbed; a jsx page is transpiled first, so one that cannot run is refused with where. */
-function pageText(value: { html?: string; jsx?: string }, title: string): MadePage | { ok: false; error: string } {
-  if (value.jsx !== undefined) {
-    const compiled = compileJsxPage(value.jsx);
-    if (!compiled.ok) return compiled;
-  }
-  const page = scrubbed(value.jsx ?? value.html ?? "", title);
-  return { ok: true, page: { html: page.html, ...(value.jsx !== undefined ? { format: "jsx" as const } : {}) }, title: page.title, masked: page.masked };
+/** The HTML text, scrubbed; a jsx page compiles lazily via compileJsxPage in createAppCard. */
+function pageHtmlText(html: string, title: string): MadePage {
+  const page = scrubbed(html, title);
+  return { ok: true, page: { html: page.html }, title: page.title, masked: page.masked };
+}
+
+async function pageJsxText(jsx: string, title: string): Promise<MadePage | { ok: false; error: string }> {
+  const compiled = await compileJsxPage(jsx);
+  if (!compiled.ok) return compiled;
+  const page = scrubbed(jsx, title);
+  return { ok: true, page: { html: page.html, format: "jsx" }, title: page.title, masked: page.masked };
 }
 
 /** A folder page from a bundle: its index.html is the page, scrubbed like any other, and the rest are its files. */
@@ -98,7 +101,7 @@ const pageFallback = (title: string, page: PageText, given?: string) =>
   redactSecretsInText(htmlFallbackText(title, page.format === "jsx" ? "" : page.html, given));
 
 /** The route has already checked that the conversation is the calling bot's own. A page from a folder (`path`) is read
- * from the bot's own folders only, so it answers asynchronously. */
+ * from the bot's own folders only, and a jsx page compiles lazily, so either answers asynchronously. */
 export function createAppCard(args: {
   store: AgentCardStore;
   docs: AppDocs;
@@ -118,8 +121,10 @@ export function createAppCard(args: {
   const existing = "appId" in parsed.value ? appRow(store, threadId, parsed.value.appId) : undefined;
   const title = parsed.value.title ?? existing?.app.title ?? "Page";
   if (parsed.value.path === undefined) {
-    const made = pageText(parsed.value, title);
-    return made.ok ? placePage(args, parsed.value, made) : { ok: false, status: 400, error: made.error };
+    if (parsed.value.jsx !== undefined) {
+      return pageJsxText(parsed.value.jsx, title).then((made) => (made.ok ? placePage(args, parsed.value, made) : { ok: false, status: 400, error: made.error }));
+    }
+    return placePage(args, parsed.value, pageHtmlText(parsed.value.html ?? "", title));
   }
   const folders = args.folders;
   if (!folders) return { ok: false, status: 400, error: "path: a page from a folder can't be shown here; send html instead." };
@@ -244,7 +249,7 @@ export type PublishablePage =
 
 /** A bot's page as static files: index.html, and a folder page's files beside it. A jsx page carries the server's
  * transpiled code, so it loads no compiler. */
-export function publishablePage(args: { store: Pick<AgentCardStore, "messagesFor">; docs: AppDocs; threadId: string; messageId: string; rev?: number }): PublishablePage {
+export async function publishablePage(args: { store: Pick<AgentCardStore, "messagesFor">; docs: AppDocs; threadId: string; messageId: string; rev?: number }): Promise<PublishablePage> {
   const row = appRow(args.store, args.threadId, args.messageId);
   if (!row) return { ok: false, status: 404, ...userError("serverError.page.notHere") };
   if (row.app.source !== "html") return { ok: false, status: 409, ...userError("serverError.page.fromMcp") };
@@ -254,7 +259,7 @@ export function publishablePage(args: { store: Pick<AgentCardStore, "messagesFor
   const title = oneLine(row.app.title);
   const index = (html: string): PageFile => ({ path: "index.html", data: Buffer.from(html) });
   if (stored.data?.format === "jsx") {
-    const compiled = compileJsxPage(stored.html);
+    const compiled = await compileJsxPage(stored.html);
     if (!compiled.ok) return { ok: false, status: 422, error: compiled.error };
     return { ok: true, title, files: [index(jsxPublishedHtml({ title, compiled: compiled.code }))], rev: version.rev };
   }
@@ -449,7 +454,7 @@ export interface ChatApps {
   }): AgentCardResult | Promise<AgentCardResult>;
   /** `origin`: the web origin the client reaches this app at, which a folder page's files load from. */
   appDocument(threadId: string, messageId: string, rev?: number, origin?: string): AppDocument | null;
-  publishablePage(threadId: string, messageId: string, rev?: number): PublishablePage;
+  publishablePage(threadId: string, messageId: string, rev?: number): Promise<PublishablePage>;
   showPublishedPage(args: { threadId: string; card: PublishedPage; bundle: PageBundle }): string | null;
   /** The folder pages' files route, ahead of the sign-in gate: true when the request was its own. */
   serveFile(req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean;

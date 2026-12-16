@@ -328,9 +328,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const BACKUP_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const OPAQUE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ENV_NAME = /^OMB_[A-Z0-9_]{1,60}$/;
-// oxlint-disable-next-line no-control-regex
-const ENV_VALUE = /^[^\0\r\n]{0,8192}$/;
 const MAX_ENV = 64;
+const isValidEnvValue = (value: string): boolean => value.length <= 8192 && !value.includes("\0") && !value.includes("\r") && !value.includes("\n");
 
 /** The home's boot contract: without these the home refuses to start. */
 export const REQUIRED_HOME_ENV = ["OMB_CLOUD_ROLE", "OMB_CLOUD_MACHINE_ID", "OMB_CLOUD_ADMIN_URL", "OMB_PUBLIC_URL", "OMB_CLOUD_BOOTSTRAP_SECRET"] as const;
@@ -372,7 +371,7 @@ export function checkHomeEnv(env: unknown): Checked<Record<string, string>> {
   for (const [name, value] of entries) {
     if (!ENV_NAME.test(name)) return { ok: false, message: `env name ${JSON.stringify(name.slice(0, 64))} is not an OMB_ setting` };
     if (REFUSED_HOME_ENV.has(name)) return { ok: false, message: `env name ${name} is the image's own setting` };
-    if (typeof value !== "string" || !ENV_VALUE.test(value)) return { ok: false, message: `env value of ${name} must be one line of at most 8192 characters` };
+    if (typeof value !== "string" || !isValidEnvValue(value)) return { ok: false, message: `env value of ${name} must be one line of at most 8192 characters` };
   }
   for (const name of REQUIRED_HOME_ENV) if (typeof env[name] !== "string" || !env[name]) return { ok: false, message: `env must set ${name}` };
   if (env.OMB_CLOUD_ROLE !== "home" && env.OMB_CLOUD_ROLE !== "team") return { ok: false, message: 'OMB_CLOUD_ROLE must be "home" or "team"' };

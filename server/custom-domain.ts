@@ -24,8 +24,7 @@ export class CustomDomainError extends Error {
 export function normalizeCustomDomain(raw: string): string {
   const value = raw.trim();
   // Reject characters URL parsing otherwise removes or interprets as secrets.
-  // eslint-disable-next-line no-control-regex
-  if (!value || value.length > 512 || /[\s\u0000-\u001f\u007f\\?#@%]/.test(value)) {
+  if (!value || value.length > 512 || /[\s\p{Cc}\\?#@%]/u.test(value)) {
     throw new CustomDomainError("Enter a domain such as bots.yourcompany.com, without a path, password, or pairing code.");
   }
   try {

@@ -1,6 +1,6 @@
 import { userErrorThrown } from "./user-errors.ts";
 // Never writable by agents: a compromised or mistaken bot must not persist instructions into every teammate's turns.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { renamePublishedTeam } from "./published-teams.ts";
+import { settledFileCache } from "./settled-file.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
 export const SECTION_CONTEXTS_FILE = join(DATA_DIR, "section-contexts.json");
@@ -38,6 +39,14 @@ const sectionContextFileSchema = z.object({
 
 const emptyFile = (): SectionContextFile => ({ version: 1, sections: [], contexts: Object.create(null), memoryKeys: Object.create(null) });
 
+function cloneSectionContextFile(file: SectionContextFile): SectionContextFile {
+  const contexts: Record<string, SectionContextRecord> = Object.create(null);
+  for (const [key, value] of Object.entries(file.contexts)) contexts[key] = { ...value };
+  const memoryKeys: Record<string, string> = Object.create(null);
+  for (const [key, value] of Object.entries(file.memoryKeys)) memoryKeys[key] = value;
+  return { version: 1, sections: [...file.sections], contexts, memoryKeys };
+}
+
 export function sectionContextKey(section?: string | null): string {
   return section?.trim() || "";
 }
@@ -46,27 +55,40 @@ export function sectionContextLabel(section?: string | null): string {
   return sectionContextKey(section) || "General";
 }
 
-function loadFile(forWrite = false): SectionContextFile {
-  if (!existsSync(SECTION_CONTEXTS_FILE)) return emptyFile();
+function parseSectionContextFile(): SectionContextFile {
+  let raw: string;
   try {
-    const input: unknown = JSON.parse(readFileSync(SECTION_CONTEXTS_FILE, "utf8"));
-    const candidate = sectionContextFileSchema.safeParse(input);
-    if (!candidate.success) throw new Error("Invalid team instructions file");
-    const contexts: Record<string, SectionContextRecord> = Object.create(null);
-    // Own entries only (labels like __proto__ are team names), each revalidated into a prototype-free dictionary.
-    const entries = (input as { contexts: Record<string, unknown> }).contexts;
-    for (const [key, value] of Object.entries(entries)) {
-      const parsed = sectionContextRecordSchema.safeParse(value);
-      if (!parsed.success) continue;
-      const record = parsed.data;
-      if (Buffer.byteLength(record.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) continue;
-      contexts[sectionContextKey(key)] = { text: record.text, updatedAt: record.updatedAt };
-    }
-    const memoryKeys: Record<string, string> = Object.create(null);
-    for (const [name, key] of Object.entries((input as { memoryKeys?: Record<string, string> }).memoryKeys ?? {})) memoryKeys[name] = key;
-    return { version: 1, memoryKeys, sections: [...new Set([
-      ...(candidate.data.sections ?? []), ...Object.keys(contexts),
-    ].map(sectionContextKey).filter(Boolean))], contexts };
+    raw = readFileSync(SECTION_CONTEXTS_FILE, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return emptyFile();
+    throw error;
+  }
+  const input: unknown = JSON.parse(raw);
+  const candidate = sectionContextFileSchema.safeParse(input);
+  if (!candidate.success) throw new Error("Invalid team instructions file");
+  const contexts: Record<string, SectionContextRecord> = Object.create(null);
+  // Own entries only (labels like __proto__ are team names), copied into a prototype-free dictionary.
+  const entries = (input as { contexts: Record<string, unknown> }).contexts;
+  for (const [key, value] of Object.entries(entries)) {
+    if (!value || typeof value !== "object") continue;
+    const record = value as { text?: unknown; updatedAt?: unknown };
+    if (typeof record.text !== "string" || typeof record.updatedAt !== "number" || !Number.isFinite(record.updatedAt)) continue;
+    if (Buffer.byteLength(record.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) continue;
+    contexts[sectionContextKey(key)] = { text: record.text, updatedAt: record.updatedAt };
+  }
+  const memoryKeys: Record<string, string> = Object.create(null);
+  for (const [name, key] of Object.entries((input as { memoryKeys?: Record<string, string> }).memoryKeys ?? {})) memoryKeys[name] = key;
+  return { version: 1, memoryKeys, sections: [...new Set([
+    ...(candidate.data.sections ?? []), ...Object.keys(contexts),
+  ].map(sectionContextKey).filter(Boolean))], contexts };
+}
+
+const sectionContextCache = settledFileCache(() => SECTION_CONTEXTS_FILE, parseSectionContextFile);
+
+function loadFile(forWrite = false): SectionContextFile {
+  try {
+    const parsed = sectionContextCache.read();
+    return forWrite ? cloneSectionContextFile(parsed) : parsed;
   } catch {
     if (forWrite) throw userErrorThrown("serverError.department.readFailed");
     return emptyFile();
@@ -75,11 +97,15 @@ function loadFile(forWrite = false): SectionContextFile {
 
 function saveFile(data: SectionContextFile): void {
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-  writeFileAtomic(SECTION_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  try {
+    writeFileAtomic(SECTION_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  } finally {
+    sectionContextCache.forget();
+  }
 }
 
 export function readSections(): string[] {
-  return loadFile().sections;
+  return [...loadFile().sections];
 }
 
 export function sectionMemoryKey(section?: string | null): string {

@@ -22,8 +22,7 @@ const AGENT_CONFIG = /(?:^|\/)(?:\.mcp\.json|claude\.md|agents\.md|gemini\.md|\.
 // Version control runs hooks and config commands (git's core.fsmonitor) from these whenever anything reads the folder's
 // status, and a ".git" file can point git at a folder of its own: never brought down as a folder or a file.
 const VCS_METADATA = new Set([".git", ".hg", ".svn", ".jj", ".bzr"]);
-// eslint-disable-next-line no-control-regex
-const WINDOWS_CHARACTERS = /[<>:"\\|?*\u0000-\u001f]/;
+const WINDOWS_CHARACTERS = /[<>:"\\|?*\p{Cc}]/u;
 
 /** True for a directory or file sync never carries, including its own half-downloaded files. */
 export function skipped(name, directory) {
@@ -81,8 +80,7 @@ export function clashPath(path, at, taken, label = "PC copy") {
 
 /** A folder name Windows and macOS both hold, not already in `taken` (a set of foldKeys). */
 export function safeFolderName(name, taken) {
-  // eslint-disable-next-line no-control-regex
-  let safe = String(name).normalize("NFC").replace(/[<>:"/\\|?*\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "-").trim().slice(0, 80).replace(/[. ]+$/, "");
+  let safe = String(name).normalize("NFC").replace(/[<>:"/\\|?*\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "-").trim().slice(0, 80).replace(/[. ]+$/, "");
   if (!safe) safe = "Untitled";
   if (WINDOWS_RESERVED.test(safe)) safe = `_${safe}`;
   let candidate = safe;

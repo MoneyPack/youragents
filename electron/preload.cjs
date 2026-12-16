@@ -122,6 +122,16 @@ if (isLocalPage && !desktopRemoteClient && process.argv.includes("--omb-company-
         const value = localStorage.getItem(key);
         if (value !== null) clientState[key] = value;
       }
+      for (const [legacyKey, canonicalKey] of [
+        ["youragents.localdebarDensity", "youragents.sidebarDensity"],
+        ["youragents.localdebarToolsLayout", "youragents.sidebarToolsLayout"],
+        ["youragents.localdebarCollapsedSections.v1", "youragents.sidebarCollapsedSections.v1"],
+        ["youragents.localdebarSectionOrder.v1", "youragents.sidebarSectionOrder.v1"],
+      ]) {
+        if (clientState[canonicalKey] !== undefined) continue;
+        const value = localStorage.getItem(legacyKey);
+        if (value !== null) clientState[canonicalKey] = value;
+      }
       if (new TextEncoder().encode(JSON.stringify(clientState)).byteLength > 2 * 1024 ** 2) throw new Error("Browser state too large");
       ipcRenderer.send("company-backups:client-state", { requestId: request.requestId, clientState });
     } catch {

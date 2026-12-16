@@ -191,13 +191,22 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     return () => observer.disconnect();
   }, [triggerAutoEarlier]);
 
+  const canScroll = () => {
+    const el = scrollRef.current;
+    return Boolean(el && el.scrollHeight - el.clientHeight >= 1);
+  };
+  // Rows that draw nothing (hidden tool steps) can leave a window too short to scroll while earlier ones exist.
+  const canScrollUp = () => canScroll() || hiddenCount > 0 || Boolean(hasMore);
+  const canScrollUpRef = useRef(canScrollUp);
+  canScrollUpRef.current = canScrollUp;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
       const ownKeys = typeof (e.target as Element | null)?.closest === "function" &&
         Boolean((e.target as Element).closest(WIDGETS_WITH_OWN_ARROW_KEYS));
-      if (ownKeys || !canScrollUp()) return;
+      if (ownKeys || !canScrollUpRef.current()) return;
       if (e.key === "PageUp" || ((e.key === "Home" || e.key === "ArrowUp") && !typing)) {
         setBottomFollow(false);
       }
@@ -205,13 +214,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setBottomFollow]);
-
-  const canScroll = () => {
-    const el = scrollRef.current;
-    return Boolean(el && el.scrollHeight - el.clientHeight >= 1);
-  };
-  // Rows that draw nothing (hidden tool steps) can leave a window too short to scroll while earlier ones exist.
-  const canScrollUp = () => canScroll() || hiddenCount > 0 || Boolean(hasMore);
   const atEnd = () => {
     const el = scrollRef.current;
     return !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;

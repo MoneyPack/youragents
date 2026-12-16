@@ -14,6 +14,7 @@ import { parseHighLevelConnection, type HighLevelConnection } from "../highlevel
 import { parseMcpOAuthRecord, type McpOAuthRecord } from "../mcp-oauth-store.ts";
 import type { McpRunsOn } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { isJsonRequest } from "../harness/http.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const SLUG = /^[a-z0-9_][a-z0-9_-]{0,80}$/u;
@@ -76,7 +77,7 @@ export function createCloudConnectionRoutes(deps: CloudConnectionRouteDeps): Rou
     const signIn = SIGN_IN.exec(path);
     if (path !== "/api/cloud-connections/connected-apps" && path !== "/api/cloud-connections/highlevel" && path !== "/api/cloud-connections/email" && !signIn) return json(res, 404, { error: "not found" });
     if (method !== (path === "/api/cloud-connections/connected-apps" ? "POST" : "PUT")) return json(res, 405, { error: "method not allowed" });
-    if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+    if (!isJsonRequest(req)) return json(res, 415, { error: "content-type must be application/json" });
     const refused = deps.personalRefusal?.(signIn ? signIn[1]! : path === "/api/cloud-connections/highlevel" ? "HighLevel" : path === "/api/cloud-connections/email" ? "Email" : "these apps");
     if (refused) { req.resume(); return json(res, 403, { error: refused }); }
     const body = await readBody(req, 64 * 1024);

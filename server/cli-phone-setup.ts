@@ -17,8 +17,7 @@ export interface PhoneSetupDependencies {
 export function normalizePhoneOrigin(raw: string): string | null {
   const value = raw.trim();
   // Reject control characters before URL parsing can silently remove them.
-  // eslint-disable-next-line no-control-regex
-  if (!/^https:\/\/[^/]/i.test(value) || /[\s\u0000-\u001f\u007f\\?#@]/.test(value)) return null;
+  if (!/^https:\/\/[^/]/i.test(value) || /[\s\p{Cc}\\?#@]/u.test(value)) return null;
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase().replace(/\.$/, "");

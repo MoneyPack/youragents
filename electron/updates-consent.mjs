@@ -1,14 +1,13 @@
 // The one-time "Get YourAgents updates?" question: this computer's answer, kept in desktop-prefs.json before anything is
 // sent, and the YourAgents Cloud Admin's consent record (account or email-only), kept in step with it.
 import { cleanEmail } from "./cloud-signin.mjs";
+import { isSafeText as text } from "./safe-text.mjs";
 
 /** The consent wording shown, by version: the Admin keeps the version with each answer as proof of what was asked. */
 export const UPDATES_CONSENT_VERSION = "2026-10-23";
 export const UPDATES_CONSENT_STATUSES = Object.freeze(["opted_in", "declined", "withdrawn"]);
 const VERSION = /^[0-9a-z][0-9a-z.-]{0,39}$/;
 const RECEIPT = /^[A-Za-z0-9_-]{43}$/;
-// oxlint-disable-next-line no-control-regex
-const text = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const STATE_WAIT_MS = 8_000;
 
 /**

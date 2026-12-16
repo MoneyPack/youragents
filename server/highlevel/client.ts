@@ -433,7 +433,6 @@ export class HighLevelClient {
     return (await this.connection()).locationId;
   }
 
-  // ---- custom fields ------------------------------------------------------------------------------------------------
 
   async customFieldDefinitions(): Promise<CustomFieldDefinition[]> {
     const locationId = await this.locationId();
@@ -488,7 +487,6 @@ export class HighLevelClient {
     return entries.length ? Object.fromEntries(entries) : undefined;
   }
 
-  // ---- contacts -------------------------------------------------------------------------------------------------------
 
   private trimContact(raw: Json, definitions: CustomFieldDefinition[]): TrimmedContact {
     const address = compact({ address1: str(raw.address1), city: str(raw.city), state: str(raw.state), postalCode: str(raw.postalCode), country: str(raw.country) });
@@ -581,7 +579,6 @@ export class HighLevelClient {
     return { contactId, task: this.trimTask(isRecord(raw) && isRecord(raw.task) ? raw.task : {}) };
   }
 
-  // ---- pipelines and opportunities -------------------------------------------------------------------------------------
 
   async listPipelines() {
     const locationId = await this.locationId();
@@ -638,7 +635,6 @@ export class HighLevelClient {
     return this.trimOpportunity(isRecord(raw) && isRecord(raw.opportunity) ? raw.opportunity : { id });
   }
 
-  // ---- conversations (read only) -----------------------------------------------------------------------------------------
 
   async searchConversations(input: { contactId?: string; query?: string; limit?: number }) {
     const locationId = await this.locationId();
@@ -676,7 +672,6 @@ export class HighLevelClient {
     });
   }
 
-  // ---- calendars (read only) ----------------------------------------------------------------------------------------------
 
   async listCalendars() {
     const locationId = await this.locationId();
@@ -709,7 +704,6 @@ export class HighLevelClient {
     };
   }
 
-  // ---- location --------------------------------------------------------------------------------------------------------------
 
   async getLocation() {
     const locationId = await this.locationId();

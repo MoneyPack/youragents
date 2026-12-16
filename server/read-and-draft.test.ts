@@ -13,14 +13,15 @@ function fence(access: "read-and-draft" | null = "read-and-draft") {
   const decided: unknown[] = [];
   const drafted: string[] = [];
   const respond = vi.fn(async () => "rejected" as const);
+  const release = vi.fn();
   const gate = createReadAndDraft({
     runFor: (threadId) => (threadId === "run-thread" ? run(access ?? undefined) : null),
     adapter: () => ({ respondToRequest: respond, interruptTurn: vi.fn(async () => {}) }) as never,
-    stale: () => false, decide: (row) => decided.push(row), release: () => {},
+    stale: () => false, decide: (row) => decided.push(row), release,
     mayDraft: (_key, threadId, to) => threadId === "t-ada" && to === "ada@x.test" && !drafted.includes(threadId),
     drafted: (_key, threadId) => drafted.push(threadId),
   });
-  return { gate, decided, drafted, respond };
+  return { gate, decided, drafted, respond, release };
 }
 const bot = { id: "chief", name: "Chief", modelSelection: { instanceId: "claude" } };
 
@@ -65,11 +66,12 @@ describe("the fence around a read-and-draft run", () => {
   });
 
   it("refuses every request there outright, with no card, and leaves other conversations alone", async () => {
-    const { gate, decided, respond } = fence();
+    const { gate, decided, respond, release } = fence();
     const say = vi.fn();
     const event = { type: "request.opened", threadId: "run-thread", requestId: "q1", requestType: "permission", tool: "WebSearch", summary: "Search the web" } as never;
     expect(gate.answers(event, bot, say)).toBe(true);
     await vi.waitFor(() => expect(respond).toHaveBeenCalledWith("run-thread", "q1", { behavior: "deny", message: READ_AND_DRAFT_REFUSAL }));
+    await vi.waitFor(() => expect(release).toHaveBeenCalledWith("run-thread", "q1"));
     expect(say.mock.calls[0]![0]).toMatchObject({ kind: "activity", tool: { ok: false } });
     expect(decided).toEqual([expect.objectContaining({ decision: "auto-denied", rule: "read-and-draft", tool: "WebSearch" })]);
     expect(gate.answers({ ...(event as object), threadId: "main-chat" } as never, bot, say)).toBe(false);

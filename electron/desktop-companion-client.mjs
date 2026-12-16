@@ -6,6 +6,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import path from "node:path";
+import { stripControlChars } from "./safe-text.mjs";
 
 export const DESKTOP_COMPANION_FIELD = "desktopCompanionRemote";
 const DEVICE_TOKEN = /^omb_[A-Za-z0-9_-]{43}$/;
@@ -33,9 +34,7 @@ const MIME = {
 };
 
 const cleanLabel = (value, fallback) => {
-  const label = String(value ?? "")
-    // oxlint-disable-next-line no-control-regex -- strips control characters from a display label
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+  const label = stripControlChars(String(value ?? ""), " ")
     .trim()
     .slice(0, 80);
   return label || fallback;

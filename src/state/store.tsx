@@ -1328,32 +1328,27 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case "messagePatched": {
       const stamped = movesThreadToTop(action.message) ? bumpThreadUpdatedAt(state, action.threadId, action.message.at, true, action.message.turnCompletedAt ?? action.message.at) : state;
+      const replaceMessage = (messages: Message[]) => {
+        const index = messages.findLastIndex((m) => m.id === action.message.id);
+        if (index === -1 || messages[index] === action.message) return messages;
+        const copy = messages.slice(); copy[index] = action.message; return copy;
+      };
       const bot = stamped.bots.find((b) => b.threadId === action.threadId);
       if (!bot) {
         const group = stamped.groups.find((g) => g.threadId === action.threadId);
         if (!group) return stamped;
-        return {
-          ...stamped,
-          groups: stamped.groups.map((g) =>
-            g.id === group.id
-              ? { ...g, messages: g.messages.map((m) => (m.id === action.message.id ? action.message : m)) }
-              : g,
-          ),
-        };
+        const messages = replaceMessage(group.messages);
+        if (messages === group.messages) return stamped;
+        return { ...stamped, groups: stamped.groups.map((g) => (g.id === group.id ? { ...g, messages } : g)) };
       }
+      const messages = replaceMessage(bot.messages);
       const motion =
         action.message.kind === "activity"
-          ? action.message.tool?.ok === false
-            ? "failure"
-            : action.message.tool?.ok === true
-              ? "success"
-              : "working"
+          ? action.message.tool?.ok === false ? "failure" : action.message.tool?.ok === true ? "success" : "working"
           : null;
       const next = motion ? withMascotMotion(stamped, bot.id, motion) : stamped;
-      return updateBot(next, bot.id, (b) => ({
-        ...b,
-        messages: b.messages.map((m) => (m.id === action.message.id ? action.message : m)),
-      }));
+      if (messages === bot.messages) return next;
+      return updateBot(next, bot.id, (b) => ({ ...b, messages }));
     }
     case "computerStart": {
       const { [action.botId]: _ended, ...others } = state.computerStarts;

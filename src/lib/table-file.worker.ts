@@ -1,4 +1,4 @@
-import { parseTableFile } from "./table-data";
+import { parseTableFile } from "./table-parse";
 
 self.onmessage = (event: MessageEvent<{ text: string; delimiter: "," | "\t" }>) => {
   try { self.postMessage({ table: parseTableFile(event.data.text, event.data.delimiter) }); }

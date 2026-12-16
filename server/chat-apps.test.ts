@@ -174,9 +174,9 @@ export default function Pricing() {
 }`;
 
 describe("a jsx page", () => {
-  it("is stored as the file itself, marked jsx, with a plain fallback, and served inside the page shell", () => {
+  it("is stored as the file itself, marked jsx, with a plain fallback, and served inside the page shell", async () => {
     const { call, row, docs, store } = setup();
-    expect(call({ tool: "show_html", jsx: JSX_PAGE, title: "Pricing" })).toEqual({ ok: true, messageId: "m1" });
+    expect(await call({ tool: "show_html", jsx: JSX_PAGE, title: "Pricing" })).toEqual({ ok: true, messageId: "m1" });
     const message = row("m1");
     expect(message.text).toBe("[App] Pricing");
     expect(message.app).toMatchObject({ source: "html", format: "jsx", rev: 0, bytes: Buffer.byteLength(JSX_PAGE) });
@@ -188,19 +188,19 @@ describe("a jsx page", () => {
     expect(doc.srcdoc).toContain(JSON.stringify(JSX_PAGE).replace(/</g, "\\u003c"));
   });
 
-  it("is refused at once, with the line, when it cannot be transpiled or imports what a page can't load", () => {
+  it("is refused at once, with the line, when it cannot be transpiled or imports what a page can't load", async () => {
     const { call, rows } = setup();
-    expect(call({ tool: "show_html", jsx: "export default function Page() {\n  const x = ;\n}", title: "Broken" }))
+    expect(await call({ tool: "show_html", jsx: "export default function Page() {\n  const x = ;\n}", title: "Broken" }))
       .toEqual({ ok: false, status: 400, error: "jsx: line 2: Unexpected token. Fix it and send the whole file again." });
-    expect(call({ tool: "show_html", jsx: "import axios from \"axios\";\nexport default () => <p>{String(axios)}</p>;", title: "Fetch" }))
+    expect(await call({ tool: "show_html", jsx: "import axios from \"axios\";\nexport default () => <p>{String(axios)}</p>;", title: "Fetch" }))
       .toMatchObject({ ok: false, status: 400, error: expect.stringMatching(/^jsx: imports axios; a page can import only react, /) });
     expect(rows(THREAD)).toEqual([]);
   });
 
-  it("can replace an HTML page, and an HTML page can replace it", () => {
+  it("can replace an HTML page, and an HTML page can replace it", async () => {
     const { call, row } = setup();
     call({ tool: "show_html", html: PAGE, title: "Sales" });
-    call({ tool: "update_html", app_id: "m1", jsx: JSX_PAGE });
+    await call({ tool: "update_html", app_id: "m1", jsx: JSX_PAGE });
     expect(row("m1").app).toMatchObject({ format: "jsx", rev: 1 });
     call({ tool: "update_html", app_id: "m1", html: PAGE });
     expect(row("m1").app).not.toHaveProperty("format");
@@ -256,7 +256,7 @@ describe("a folder page", () => {
     expect(row("m1").app!.bytes).toBe(58 + 6 * 1024 * 1024 * 1024);
     expect(docs.usage()).toBeLessThan(2_000);
     expect(docs.readFile(doc, "clip.mp4")).toBeNull();
-    const page = publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
+    const page = await publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
     if (!page.ok) throw new Error(page.error);
     expect(page.files.map((file) => file.path).sort()).toEqual(["app.js", "data.parquet", "index.html"]);
 
@@ -311,7 +311,7 @@ describe("a folder page", () => {
     const { row, docs, store } = setup();
     const where = folders();
     await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: where.of });
-    const page = publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
+    const page = await publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
     if (!page.ok) throw new Error("not publishable");
     expect(page.folder).toBe(join(realpathSync.native(where.mine), "dash"));
     expect(Object.fromEntries(page.files.map((file) => [file.path, file.data.toString()]))).toMatchObject({ "app.js": "draw()", "data.parquet": "PAR1 PAR1" });
@@ -408,11 +408,11 @@ describe("versions", () => {
 });
 
 describe("publishablePage", () => {
-  it("serves an HTML page with the theme colours and a quiet youragents, and a jsx page as static HTML with its transpiled code", () => {
+  it("serves an HTML page with the theme colours and a quiet youragents, and a jsx page as static HTML with its transpiled code", async () => {
     const { call, store, docs } = setup();
     call({ tool: "show_html", html: PAGE, title: "Sales" });
-    call({ tool: "show_html", jsx: JSX_PAGE, title: "Pricing" });
-    const html = publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
+    await call({ tool: "show_html", jsx: JSX_PAGE, title: "Pricing" });
+    const html = await publishablePage({ store, docs, threadId: THREAD, messageId: "m1" });
     expect(html).toMatchObject({ ok: true, title: "Sales", rev: 0 });
     if (!html.ok) throw new Error("not publishable");
     expect(html.files.map((file) => file.path)).toEqual(["index.html"]);
@@ -421,7 +421,7 @@ describe("publishablePage", () => {
     expect(page).toContain("window.youragents={theme:");
     expect(page).not.toContain("Content-Security-Policy");
     expect(page.endsWith("<h1>Sales</h1><p>Up 12%</p><script>draw()</script></body></html>")).toBe(true);
-    const jsx = publishablePage({ store, docs, threadId: THREAD, messageId: "m2" });
+    const jsx = await publishablePage({ store, docs, threadId: THREAD, messageId: "m2" });
     if (!jsx.ok) throw new Error("not publishable");
     const shell = jsx.files[0]!.data.toString();
     expect(shell).toContain("window.__youragentsPage=function(require,module,exports){");
@@ -431,15 +431,15 @@ describe("publishablePage", () => {
     expect(shell).not.toContain(", source: ");
   });
 
-  it("refuses another thread's row, an MCP app and a version no longer kept", () => {
+  it("refuses another thread's row, an MCP app and a version no longer kept", async () => {
     const { call, store, docs } = setup();
     call({ tool: "show_html", html: PAGE, title: "Sales" });
     store.appendMessage(THREAD, { role: "bot", kind: "app", text: "x", app: { v: 1, source: "mcp", title: "Excalidraw", doc: "", rev: 0, bytes: 1, border: true, network: { connect: [], resources: [] }, mcp: { server: "excalidraw", tool: "create_view", resourceUri: "ui://excalidraw/mcp-app.html" } } });
-    expect(publishablePage({ store, docs, threadId: "elsewhere", messageId: "m1" })).toMatchObject({ ok: false, status: 404,
+    expect(await publishablePage({ store, docs, threadId: "elsewhere", messageId: "m1" })).toMatchObject({ ok: false, status: 404,
       error: "That page is not in this conversation.", errorKey: "serverError.page.notHere" });
-    expect(publishablePage({ store, docs, threadId: THREAD, messageId: "m2" })).toMatchObject({ ok: false, status: 409,
+    expect(await publishablePage({ store, docs, threadId: THREAD, messageId: "m2" })).toMatchObject({ ok: false, status: 409,
       error: "That app came from an MCP server; only a page a bot made can be published.", errorKey: "serverError.page.fromMcp" });
-    expect(publishablePage({ store, docs, threadId: THREAD, messageId: "m1", rev: 4 })).toMatchObject({ ok: false, status: 404,
+    expect(await publishablePage({ store, docs, threadId: THREAD, messageId: "m1", rev: 4 })).toMatchObject({ ok: false, status: 404,
       error: "That version of the page is no longer kept.", errorKey: "serverError.page.versionGone" });
   });
 });
